@@ -3,6 +3,7 @@ package com.simohypers.limusic.expect.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.window.DialogProperties
 
 /**
  * A QR code the camera read: its text, and where its three eyes sit in the preview, in the
@@ -56,3 +57,5 @@ expect fun rememberCameraPermission(onResult: (granted: Boolean, blocked: Boolea
  */
 @Composable
 expect fun CameraDialogWindow()
+
+expect fun scannerDialogProperties(): DialogProperties

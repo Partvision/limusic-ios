@@ -45,6 +45,9 @@ expect fun graphemeClusters(text: String): List<String>
 /** Collation that ignores case and accents, digit runs left to the caller. */
 expect fun compareLocalized(a: String, b: String): Int
 
+/** Whether every character of a held lyric word belongs to a separable script (Latin, Greek, Cyrillic, marks, digits, punctuation). */
+expect fun isSeparableWord(text: String): Boolean
+
 /**
  * Whether [text]'s base direction is left-to-right: the direction of its first strong character,
  * defaulting to LTR like `Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT`. Pure Kotlin so both platforms

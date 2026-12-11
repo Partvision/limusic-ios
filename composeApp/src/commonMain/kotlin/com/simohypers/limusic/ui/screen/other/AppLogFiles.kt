@@ -74,7 +74,7 @@ internal class LogTail(
 
     /** True when [lines] changed. */
     fun poll(): Boolean {
-        val files = Logger.logFiles(name).map(String::toPath)
+        val files = Logger.logFiles(name).map { it.toPath() }
         val live = files.lastOrNull() ?: return false
         val size = FileSystem.SYSTEM.metadataOrNull(live)?.size ?: 0L
         return when {
@@ -246,7 +246,7 @@ internal fun redactSecrets(text: String): String = SECRETS.fold(text) { acc, (pa
 internal suspend fun clearLogFiles() =
     withContext(Dispatchers.IO) {
         for (name in listOf(Logger.APP_LOG, Logger.ERROR_LOG)) {
-            for (file in Logger.logFiles(name).map(String::toPath).filter { FileSystem.SYSTEM.exists(it) }) {
+            for (file in Logger.logFiles(name).map { it.toPath() }.filter { FileSystem.SYSTEM.exists(it) }) {
                 runCatching {
                     // The writer keeps the live file open: truncate it in place instead of replacing it.
                     if (file.name == "$name.log") FileSystem.SYSTEM.sink(file).use { } else FileSystem.SYSTEM.delete(file)
@@ -303,7 +303,7 @@ private suspend fun logHeader(): String =
 
 /** app.log, oldest first. error.log stays out: every line in it is in app.log too. */
 private fun appLogText(): String =
-    Logger.logFiles(Logger.APP_LOG).map(String::toPath).filter { FileSystem.SYSTEM.exists(it) }.joinToString("") { readText(it) }
+    Logger.logFiles(Logger.APP_LOG).map { it.toPath() }.filter { FileSystem.SYSTEM.exists(it) }.joinToString("") { readText(it) }
 
 /**
  * GitHub refuses an issue body over 65,536 characters, and the bug form's other fields need room

@@ -9,13 +9,13 @@ import androidx.compose.runtime.rememberUpdatedState
 import com.simohypers.limusic.expect.documentsSubdirectory
 import com.simohypers.limusic.expect.present
 import kotlinx.cinterop.ExperimentalForeignApi
-import platform.Foundation.NSDate
+import kotlin.time.Clock
 import platform.Foundation.writeToFile
 import platform.UIKit.UIImage
 import platform.UIKit.UIImagePickerController
 import platform.UIKit.UIImagePickerControllerDelegateProtocol
 import platform.UIKit.UIImagePickerControllerOriginalImage
-import platform.UIKit.UIImagePickerControllerSourceTypePhotoLibrary
+import platform.UIKit.UIImagePickerControllerSourceType
 import platform.UIKit.UIImagePNGRepresentation
 import platform.UIKit.UINavigationControllerDelegateProtocol
 import platform.darwin.NSObject
@@ -41,7 +41,7 @@ private class PhotoPickerDelegate(
             onResult(null)
             return
         }
-        val name = "picked_${NSDate().timeIntervalSince1970.toLong()}.png"
+        val name = "picked_${Clock.System.now().toEpochMilliseconds()}.png"
         val path = "${documentsSubdirectory("picked")}/$name"
         onResult(if (data.writeToFile(path, atomically = true)) path else null)
     }
@@ -61,7 +61,7 @@ actual fun photoPickerResult(onResultUri: (String?) -> Unit): PhotoPickerLaunche
             override fun launch() {
                 val picker =
                     UIImagePickerController().apply {
-                        sourceType = UIImagePickerControllerSourceTypePhotoLibrary
+                        sourceType = UIImagePickerControllerSourceType.UIImagePickerControllerSourceTypePhotoLibrary
                         this.delegate = delegate
                     }
                 present(picker)

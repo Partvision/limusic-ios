@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.simohypers.limusic.expect.graphemeClusters
+import com.simohypers.limusic.expect.isSeparableWord
 import com.simohypers.limusic.extension.ParsedRichSyncLine
 import kotlin.math.abs
 import kotlin.math.exp
@@ -138,29 +139,7 @@ internal fun heldLetters(
     return parts.mapIndexed { i, s -> Letter(s, startMs + span * i / parts.size, startMs + span * (i + 1) / parts.size) }
 }
 
-private fun String.separable(): Boolean {
-    var i = 0
-    while (i < length) {
-        val cp = codePointAt(i)
-        val script = Character.UnicodeScript.of(cp)
-        val ok =
-            script == Character.UnicodeScript.LATIN ||
-                script == Character.UnicodeScript.GREEK ||
-                script == Character.UnicodeScript.CYRILLIC ||
-                when (Character.getType(cp).toByte()) {
-                    Character.NON_SPACING_MARK, Character.ENCLOSING_MARK, Character.COMBINING_SPACING_MARK,
-                    Character.DECIMAL_DIGIT_NUMBER, Character.LETTER_NUMBER, Character.OTHER_NUMBER,
-                    Character.CONNECTOR_PUNCTUATION, Character.DASH_PUNCTUATION, Character.START_PUNCTUATION,
-                    Character.END_PUNCTUATION, Character.INITIAL_QUOTE_PUNCTUATION, Character.FINAL_QUOTE_PUNCTUATION,
-                    Character.OTHER_PUNCTUATION,
-                    -> true
-                    else -> false
-                }
-        if (!ok) return false
-        i += Character.charCount(cp)
-    }
-    return true
-}
+private fun String.separable(): Boolean = isSeparableWord(this)
 
 private fun graphemes(text: String): List<String> = graphemeClusters(text)
 

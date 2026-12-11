@@ -19,7 +19,6 @@ import platform.Foundation.NSTimeZone
 import platform.Foundation.NSCaseInsensitiveSearch
 import platform.Foundation.NSDiacriticInsensitiveSearch
 import platform.Foundation.compare
-import platform.Foundation.currentCalendar
 import platform.Foundation.currentLocale
 import platform.Foundation.enumerateSubstringsInRange
 import platform.Foundation.localTimeZone
@@ -37,9 +36,9 @@ private fun formatterFor(
         locale = NSLocale.currentLocale
         dateFormat =
             NSDateFormatter.dateFormatFromTemplate(
-                template = template,
-                options = options,
-                locale = NSLocale.currentLocale,
+                template,
+                options,
+                NSLocale.currentLocale,
             ) ?: template
         timeZone = NSTimeZone.localTimeZone
     }
@@ -104,7 +103,8 @@ actual fun decimalNumber(value: Double, decimals: Int): String =
 
 actual fun timestampWithSeconds(epochMillis: Long): String {
     val formatter = formatterFor("yyyy-MM-dd HH:mm:ss")
-    return formatter.stringFromDate(NSDate(timeIntervalSince1970 = epochMillis / 1000.0))
+    // NSDate's reference epoch is 2001-01-01T00:00:00Z (978,307,200 s after Unix epoch 1970-01-01).
+    return formatter.stringFromDate(NSDate(timeIntervalSinceReferenceDate = epochMillis / 1000.0 - 978_307_200.0))
 }
 
 actual fun graphemeClusters(text: String): List<String> {
@@ -130,3 +130,48 @@ actual fun compareLocalized(a: String, b: String): Int {
         )
     return result.toInt()
 }
+
+actual fun isSeparableWord(text: String): Boolean {
+    var i = 0
+    while (i < text.length) {
+        val ch = text[i]
+        if (ch.isHighSurrogate()) {
+            // Supplementary scripts (rare Latin Extended-F/G, etc.) stay whole rather than splitting.
+            return false
+        }
+        val code = ch.code
+        val ok =
+            code in 0x0041..0x005A ||
+                code in 0x0061..0x007A ||
+                code in 0x00C0..0x024F ||
+                code in 0x1E00..0x1EFF ||
+                code in 0x2C60..0x2C7F ||
+                code in 0xA720..0xA7FF ||
+                code in 0x0370..0x03FF ||
+                code in 0x1F00..0x1FFF ||
+                code in 0x0400..0x052F ||
+                code in 0x2DE0..0x2DFF ||
+                code in 0xA640..0xA69F ||
+                ch.category in SEPARABLE_CATEGORIES
+        if (!ok) return false
+        i++
+    }
+    return true
+}
+
+private val SEPARABLE_CATEGORIES =
+    setOf(
+        CharCategory.NON_SPACING_MARK,
+        CharCategory.ENCLOSING_MARK,
+        CharCategory.COMBINING_SPACING_MARK,
+        CharCategory.DECIMAL_DIGIT_NUMBER,
+        CharCategory.LETTER_NUMBER,
+        CharCategory.OTHER_NUMBER,
+        CharCategory.CONNECTOR_PUNCTUATION,
+        CharCategory.DASH_PUNCTUATION,
+        CharCategory.START_PUNCTUATION,
+        CharCategory.END_PUNCTUATION,
+        CharCategory.INITIAL_QUOTE_PUNCTUATION,
+        CharCategory.FINAL_QUOTE_PUNCTUATION,
+        CharCategory.OTHER_PUNCTUATION,
+    )

@@ -313,8 +313,8 @@ fun InfoPlayerBottomSheet(
             val info = screenDataState.songInfoData
             val about =
                 listOfNotNull(
-                    info?.viewCount?.let { stringResource(Res.string.song_info_plays) to groupedNumber(it) },
-                    info?.like?.let { stringResource(Res.string.song_info_likes) to groupedNumber(it) },
+                    info?.viewCount?.let { stringResource(Res.string.song_info_plays) to groupedNumber(it.toLong()) },
+                    info?.like?.let { stringResource(Res.string.song_info_likes) to groupedNumber(it.toLong()) },
                     info?.uploadDate?.takeIf { it.isNotBlank() }?.let { stringResource(Res.string.song_info_uploaded) to it },
                 )
             val stream =
@@ -323,7 +323,7 @@ fun InfoPlayerBottomSheet(
                     format?.bitrate?.let { stringResource(Res.string.bitrate) to "${it / 1000} kbps" },
                     format?.sampleRate?.let { stringResource(Res.string.song_info_sample_rate) to "${it / 1000.0}".removeSuffix(".0") + " kHz" },
                     format?.contentLength?.let { stringResource(Res.string.song_info_size) to decimalNumber(it / 1_048_576.0, 1) + " MB" },
-                    format?.loudnessDb?.let { stringResource(Res.string.song_info_loudness) to decimalNumber(it, 1) + " dB" },
+                    format?.loudnessDb?.let { stringResource(Res.string.song_info_loudness) to decimalNumber(it.toDouble(), 1) + " dB" },
                     format?.bpm?.let { stringResource(Res.string.bpm) to it.toString() },
                     listOfNotNull(format?.musicKey, format?.keyScale).joinToString(" ").takeIf { it.isNotBlank() }?.let {
                         stringResource(Res.string.key) to it

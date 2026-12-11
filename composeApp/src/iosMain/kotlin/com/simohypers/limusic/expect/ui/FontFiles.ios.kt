@@ -10,7 +10,7 @@ import kotlinx.coroutines.withContext
 import okio.FileSystem
 import okio.Path.Companion.toPath
 import org.jetbrains.skia.Data
-import org.jetbrains.skia.Typeface as SkiaTypeface
+import org.jetbrains.skia.FontMgr
 
 /**
  * iOS fonts are loaded straight from their file through Skia, so the family holds one typeface.
@@ -19,7 +19,7 @@ import org.jetbrains.skia.Typeface as SkiaTypeface
  */
 actual fun fileFontFamily(path: String): FontFamily? {
     val bytes = runCatching { FileSystem.SYSTEM.read(path.toPath()) { readByteArray() } }.getOrNull() ?: return null
-    val typeface = runCatching { SkiaTypeface.makeFromData(Data.makeFromBytes(bytes), 0) }.getOrNull() ?: return null
+    val typeface = runCatching { FontMgr.default.makeFromData(Data.makeFromBytes(bytes), 0) }.getOrNull() ?: return null
     return FontFamily(ComposeTypeface(typeface, alias = path))
 }
 
@@ -29,7 +29,7 @@ actual suspend fun importFontFile(uri: String): String? =
             val source = filePathOf(uri)
             val bytes = FileSystem.SYSTEM.read(source.toPath()) { readByteArray() }
             // Checked before writing: a file Skia cannot read would fail the first time text lays out.
-            SkiaTypeface.makeFromData(Data.makeFromBytes(bytes), 0) ?: return@runCatching null
+            FontMgr.default.makeFromData(Data.makeFromBytes(bytes), 0) ?: return@runCatching null
             val name = safeFileName(source.substringAfterLast('/'))
             val path = "${documentsSubdirectory("fonts")}/$name"
             FileSystem.SYSTEM.write(path.toPath()) { write(bytes) }

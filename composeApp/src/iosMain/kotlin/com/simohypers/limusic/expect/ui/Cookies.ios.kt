@@ -63,7 +63,7 @@ actual fun PlatformWebView(
         remember(initUrl) {
             WKWebView(frame = CGRectZero.readValue(), configuration = WKWebViewConfiguration()).apply {
                 navigationDelegate = delegate
-                NSURL.URLWithString(initUrl)?.let { loadRequest(NSURLRequest(URL = it)) }
+                NSURL.URLWithString(initUrl)?.let { loadRequest(NSURLRequest(uRL = it)) }
             }
         }
 

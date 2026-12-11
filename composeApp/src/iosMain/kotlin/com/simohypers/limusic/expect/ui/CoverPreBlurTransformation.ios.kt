@@ -78,7 +78,7 @@ private class CoverPreBlurTransformation(
                 drawnHeight,
             )
         canvas.save()
-        canvas.clipRect(0f, 0f, pictureWidth, pictureHeight)
+        canvas.clipRect(Rect.makeWH(pictureWidth, pictureHeight))
         canvas.drawImageRect(
             image = image,
             src = Rect.makeWH(sourceWidth, sourceHeight),

@@ -70,4 +70,28 @@ actual fun graphemeClusters(text: String): List<String> {
 
 actual fun compareLocalized(a: String, b: String): Int = collator.compare(a, b)
 
+actual fun isSeparableWord(text: String): Boolean {
+    var i = 0
+    while (i < text.length) {
+        val cp = text.codePointAt(i)
+        val script = Character.UnicodeScript.of(cp)
+        val ok =
+            script == Character.UnicodeScript.LATIN ||
+                script == Character.UnicodeScript.GREEK ||
+                script == Character.UnicodeScript.CYRILLIC ||
+                when (Character.getType(cp).toByte()) {
+                    Character.NON_SPACING_MARK, Character.ENCLOSING_MARK, Character.COMBINING_SPACING_MARK,
+                    Character.DECIMAL_DIGIT_NUMBER, Character.LETTER_NUMBER, Character.OTHER_NUMBER,
+                    Character.CONNECTOR_PUNCTUATION, Character.DASH_PUNCTUATION, Character.START_PUNCTUATION,
+                    Character.END_PUNCTUATION, Character.INITIAL_QUOTE_PUNCTUATION, Character.FINAL_QUOTE_PUNCTUATION,
+                    Character.OTHER_PUNCTUATION,
+                    -> true
+                    else -> false
+                }
+        if (!ok) return false
+        i += Character.charCount(cp)
+    }
+    return true
+}
+
 private val collator = Collator.getInstance().apply { strength = Collator.PRIMARY }

@@ -13,7 +13,7 @@ import com.simohypers.limusic.expect.safeFileName
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.Foundation.NSURL
 import platform.UIKit.UIDocumentPickerDelegateProtocol
-import platform.UIKit.UIDocumentPickerModeImport
+import platform.UIKit.UIDocumentPickerMode
 import platform.UIKit.UIDocumentPickerViewController
 import platform.darwin.NSObject
 
@@ -47,7 +47,7 @@ actual fun filePickerResult(onResultUri: (String?) -> Unit): FilePickerLauncher 
                 val picker =
                     UIDocumentPickerViewController(
                         documentTypes = listOf("public.data"),
-                        inMode = UIDocumentPickerModeImport,
+                        inMode = UIDocumentPickerMode.UIDocumentPickerModeImport,
                     )
                 picker.delegate = delegate
                 present(picker)

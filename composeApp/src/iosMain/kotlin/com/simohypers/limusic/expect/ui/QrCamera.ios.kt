@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.window.DialogProperties
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -16,7 +17,6 @@ import platform.AVFoundation.AVAuthorizationStatusAuthorized
 import platform.AVFoundation.AVCaptureDevice
 import platform.AVFoundation.AVMediaTypeVideo
 import platform.AVFoundation.authorizationStatusForMediaType
-import platform.AVFoundation.defaultDeviceWithMediaType
 import platform.AVFoundation.requestAccessForMediaType
 import platform.Foundation.NSURL
 import platform.UIKit.UIApplication
@@ -74,3 +74,5 @@ actual fun rememberCameraPermission(onResult: (granted: Boolean, blocked: Boolea
 /** The camera opens as a full-screen cover on iOS; nothing to reconfigure on the window. */
 @Composable
 actual fun CameraDialogWindow() = Unit
+
+actual fun scannerDialogProperties(): DialogProperties = DialogProperties(usePlatformDefaultWidth = false)

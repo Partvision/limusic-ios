@@ -20,6 +20,7 @@ import platform.UIKit.UIApplication
 import platform.UIKit.UIImage
 import platform.UIKit.UIViewController
 import platform.UIKit.UIWindow
+import platform.UIKit.popoverPresentationController
 
 /**
  * Foundation pieces shared by the iOS actuals: where the app keeps its files, how to turn a
@@ -76,7 +77,7 @@ internal fun cachesSubdirectory(name: String): String = directoryUnder(cachesDir
  */
 internal fun topViewController(): UIViewController? {
     val windows = UIApplication.sharedApplication.windows.mapNotNull { it as? UIWindow }
-    val window = windows.firstOrNull { it.isKeyWindow } ?: windows.firstOrNull()
+    val window = windows.firstOrNull { it.isKeyWindow() } ?: windows.firstOrNull()
     var current = window?.rootViewController
     while (true) {
         val presented = current?.presentedViewController ?: break

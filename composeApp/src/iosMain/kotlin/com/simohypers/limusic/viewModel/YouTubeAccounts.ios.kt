@@ -21,7 +21,6 @@ import platform.WebKit.WKNavigationDelegateProtocol
 import platform.WebKit.WKWebsiteDataStore
 import platform.WebKit.WKWebView
 import platform.WebKit.WKWebViewConfiguration
-import platform.WebKit.httpCookieStore
 import platform.darwin.NSObject
 import kotlin.coroutines.resume
 import kotlin.time.Duration.Companion.seconds
@@ -53,7 +52,7 @@ internal actual suspend fun freshYouTubeJar(current: String): String? =
                 navigationDelegate = delegate
             }
         try {
-            NSURL.URLWithString(Config.YOUTUBE_MUSIC_MAIN_URL)?.let { web.loadRequest(NSURLRequest(URL = it)) }
+            NSURL.URLWithString(Config.YOUTUBE_MUSIC_MAIN_URL)?.let { web.loadRequest(NSURLRequest(uRL = it)) }
             if (withTimeoutOrNull(45.seconds) { loaded.await() } == null) return@withContext null
             // Landing on the page and having rotated are not the same instant.
             repeat(8) {

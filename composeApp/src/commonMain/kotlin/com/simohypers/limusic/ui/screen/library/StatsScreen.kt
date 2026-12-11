@@ -154,6 +154,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
+import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.round
 
@@ -627,7 +628,7 @@ private fun Dayparts(
                 Modifier.size(144.dp).pointerInput(parts) {
                     detectTapGestures { o ->
                         // Degrees clockwise from 12 o'clock, where the ring starts.
-                        val deg = (Math.toDegrees(atan2(o.y - size.height / 2.0, o.x - size.width / 2.0)) + 450) % 360
+                        val deg = ((atan2(o.y - size.height / 2.0, o.x - size.width / 2.0) * 180.0 / PI) + 450) % 360
                         var end = 0.0
                         Daypart.entries
                             .firstOrNull { p ->
@@ -643,7 +644,7 @@ private fun Dayparts(
                     val pop = 5.dp.toPx()
                     val ring = (size.minDimension / 2 - pop) * 0.38f
                     val drawn = parts.values.count { it > 0 }
-                    val gap = if (drawn > 1) Math.toDegrees(3.dp.toPx() / (size.minDimension / 2.0 - pop - ring / 2)).toFloat() else 0f
+                    val gap = if (drawn > 1) (3.dp.toPx() / (size.minDimension / 2.0 - pop - ring / 2) * 180.0 / PI).toFloat() else 0f
                     var start = -90f
                     Daypart.entries.forEach { p ->
                         val sweep = parts.getValue(p) * 360f / total
@@ -741,7 +742,7 @@ private fun Hours(hours: List<Long>) {
     val shades = listOf(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)) + listOf(0.25f, 0.5f, 0.75f, 1f).map { primary.copy(alpha = it) }
     val outline = MaterialTheme.colorScheme.onSurface
     // Each weekday's total for a screen reader; the cells one by one would be 168 stops.
-    val spoken = WEEK.map { d -> "${weekday(d, TextStyle.FULL)}: ${listened(hours.subList(d * 24, d * 24 + 24).sum())}" }.joinToString(", ")
+    val spoken = WEEK.map { d -> "${weekday(d, true)}: ${listened(hours.subList(d * 24, d * 24 + 24).sum())}" }.joinToString(", ")
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val label = 36.dp
         val gap = 3.dp
@@ -752,7 +753,7 @@ private fun Hours(hours: List<Long>) {
                 Column(Modifier.width(label), verticalArrangement = Arrangement.spacedBy(gap)) {
                     WEEK.forEach { d ->
                         Box(Modifier.height(cell), contentAlignment = Alignment.CenterStart) {
-                            Text(weekday(d, TextStyle.SHORT), style = typo().labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                            Text(weekday(d, false), style = typo().labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                         }
                     }
                 }

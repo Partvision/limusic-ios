@@ -812,7 +812,7 @@ internal fun ExpressiveBelowTheFold(
                         text =
                             stringResource(
                                 Res.string.view_count,
-                                groupedNumber(state.screenData.songInfoData?.viewCount ?: 0L),
+                                groupedNumber((state.screenData.songInfoData?.viewCount ?: 0).toLong()),
                             ),
                         style = typo().labelMedium,
                         color = Color.White,

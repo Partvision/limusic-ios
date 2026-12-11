@@ -84,7 +84,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.simohypers.limusic.expect.ui.CameraDialogWindow
 import com.simohypers.limusic.expect.ui.CameraTrouble
@@ -92,6 +91,7 @@ import com.simohypers.limusic.expect.ui.QrCameraPreview
 import com.simohypers.limusic.expect.ui.QrSighting
 import com.simohypers.limusic.expect.ui.encodeQr
 import com.simohypers.limusic.expect.ui.rememberCameraPermission
+import com.simohypers.limusic.expect.ui.scannerDialogProperties
 import com.simohypers.limusic.ui.icon.Check
 import com.simohypers.limusic.ui.icon.Close
 import com.simohypers.limusic.ui.icon.LimusicIcons
@@ -189,7 +189,7 @@ fun RoomQrScanner(
 
     Dialog(
         onDismissRequest = close,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        properties = scannerDialogProperties(),
     ) {
         CameraDialogWindow()
         val density = LocalDensity.current
