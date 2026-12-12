@@ -126,7 +126,6 @@ private fun errorViewController(error: Throwable): UIViewController {
         UITextView(frame = UIScreen.mainScreen.bounds).apply {
             this.text = "Limusic n'a pas pu démarrer.\n\n$error\n\n${error.stackTraceToString()}"
             font = UIFont.monospacedSystemFontOfSize(11.0, UIFontWeightRegular)
-            editable = false
         }
     controller.view.addSubview(view)
     return controller
