@@ -20,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.lastOrNull
 import kotlinx.coroutines.launch
@@ -498,7 +499,8 @@ internal class AvPlayerMediaPlayer(
         val fresh =
             streamRepository
                 .getStream(dataStoreManager, videoId, isDownloading = false, isVideo = isVideo)
-                .lastOrNull { it != null }
+                .filterNotNull()
+                .lastOrNull()
         if (fresh == null) Logger.e("AvPlayer", "no stream URL for $videoId")
         return fresh?.let(::withoutRange)
     }
