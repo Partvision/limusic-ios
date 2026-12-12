@@ -153,6 +153,27 @@ aussi (injecté paresseusement par plusieurs écrans). Corrigé par des `actual`
 de démarrage : chaque étape écrit `Documents/logs/boot.log` de façon synchrone, et un échec de
 démarrage affiche l'exception à l'écran au lieu de quitter.
 
+### Deuxième lancement : l'app tourne, le son ne sort pas
+
+`boot.log` va jusqu'à `startup done`, la connexion YouTube aboutit, puis :
+
+```
+I/Playback: now playing "Kwik Trip" (1lXEDcw3RQs)
+E/Player Error: onPlayerError (-11800): Opération impossible
+```
+
+Deux causes, toutes deux dans la couche iOS :
+
+1. La file ne transporte que l'identifiant vidéo (`uri = videoId`). Sur Android, le
+   `MediaSourceFactory` d'ExoPlayer le résout en URL au moment du chargement. `AvPlayerMediaPlayer`
+   passait cet identifiant à `NSURL.URLWithString`, soit une URL relative sans schéma : AVPlayer
+   échoue immédiatement en `AVErrorUnknown` (-11800). Le lecteur iOS résout désormais lui-même via
+   `StreamRepository`, réutilise la ligne de format tant qu'elle n'a pas expiré, et retire le
+   paramètre `range=0-…` qu'ExoPlayer a besoin de recevoir mais qu'AVPlayer gère par en-têtes.
+2. Même avec une URL valide, le réglage de qualité par défaut demandait l'itag Opus 774/251, servi
+   en WebM. AVPlayer n'a pas de démultiplexeur WebM. Le résolveur choisit maintenant les renditions
+   MP4/AAC (139/140/141) quand `playsWebmOpus` est faux, et garde Opus sur Android.
+
 ## 4. Stratégie retenue : porter le vrai projet, par phases
 
 On garde le code, on ajoute une cible iOS, et on remplace la couche Android par des `actual` iOS.
