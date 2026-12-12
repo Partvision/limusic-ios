@@ -140,15 +140,18 @@ actual » — l'architecture était anticipée.
 
 ## 3 bis. Premier lancement sur l'iPhone : ce qui a cassé
 
-L'IPA s'installe et démarre (les logs s'écrivent), puis se ferme instantanément. Cause trouvée :
-`SharedViewModel` demande `CacheRepository`, liaison Koin déclarée uniquement dans le module Android
-`core/media/media3`. Sur iOS, la première composition demande le ViewModel, Koin ne trouve pas la
-dépendance et le processus est tué avant d'écrire quoi que ce soit. `DownloadHandler` manquait aussi
-(injecté paresseusement par plusieurs écrans).
+L'IPA s'installe et démarre (les logs s'écrivent), puis se ferme instantanément. Le rapport `.ips`
+a donné la pile exacte : `androidx.compose.ui.uikit.PlistSanityCheck` appelle `error()` parce que
+`Info.plist` n'a pas `CADisableMinimumFrameDurationOnPhone = true` (le garde-fou ProMotion/120 Hz de
+Compose Multiplatform 1.12). L'exception est levée sur une queue de fond, donc le processus avorte
+sans passer par notre code de démarrage.
 
-Corrigé par des `actual` iOS honnêtes (`IosCacheRepository` répond 0, `IosDownloadHandler` refuse
-les téléchargements) et par un traçage de démarrage : chaque étape écrit `Documents/logs/boot.log`
-de façon synchrone, et un échec de démarrage affiche l'exception à l'écran au lieu de quitter.
+Deuxième crash latent trouvé dans la foulée : `SharedViewModel` demande `CacheRepository`, liaison
+Koin déclarée uniquement dans le module Android `core/media/media3`, et `DownloadHandler` manquait
+aussi (injecté paresseusement par plusieurs écrans). Corrigé par des `actual` iOS honnêtes
+(`IosCacheRepository` répond 0, `IosDownloadHandler` refuse les téléchargements), et par un traçage
+de démarrage : chaque étape écrit `Documents/logs/boot.log` de façon synchrone, et un échec de
+démarrage affiche l'exception à l'écran au lieu de quitter.
 
 ## 4. Stratégie retenue : porter le vrai projet, par phases
 
