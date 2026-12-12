@@ -15,10 +15,13 @@ Ce dossier contient le code de [limusic-android](https://github.com/SimoHypers/l
 | Moteur Ktor Darwin + Brotli iOS | fait |
 | Romanisation ja/zh derrière des actuals no-op iOS | fait |
 | Solveur de signatures YouTube (QuickJS) compilé pour iOS | fait |
-| Gate CI `ios-foundation` (compilation klib Apple) | fait |
-| Cible iOS de `composeApp` + coquille Xcode | à faire |
-| Lecteur AVPlayer, couche `core/data`, écrans | à faire |
-| IPA signée / sideload | après la phase 2 |
+| Gate CI `ios-foundation` (compilation klib Apple) | fait, vert |
+| Couche `core/data` KMP : Room, DataStore, fichiers, cookies, `AvPlayerMediaPlayer` | fait, compile |
+| `composeApp` en `commonMain` + 75 `actual` iOS | fait, compile |
+| Coquille `iosApp/` (XcodeGen) qui héberge `ComposeUIViewController` | faite |
+| Workflow `ios-ipa` (framework + `xcodebuild` + zip `Payload`) | écrit, premier run à valider |
+| IPA non signée à sideloader | en cours de validation |
+| Fonctionnalités iOS restantes (PIP, Cast, téléchargements, widget, signature) | phases 3 et 4 |
 
 **Rien n'a été compilé sur cette machine** : elle est sous Linux, sans JDK, sans SDK Android et
 sans Xcode. Le premier vrai test est le workflow `.github/workflows/ios-foundation.yml`, à lancer
@@ -152,19 +155,21 @@ C'est plus long qu'un MVP SwiftUI séparé, mais c'est la seule voie qui garde L
 - [x] `common`, `domain`, `lastfm`, `listenTogether`, `lyricsService`, `autoEqService`, `discord`.
 - [x] `kotlinYtmusicScraper` : cibles iOS, cipher QuickJS, locale.
 - [ ] `kotlinYtmusicScraper` : PO token BotGuard via `WKWebView`, HLS live.
-- [ ] `core/data` : Room KMP, DataStore KMP, Keychain, actuals (fichiers, device name, cookies).
-- [ ] Critère de sortie : `:kotlinYtmusicScraper:compileKotlinIosArm64` et
+- [x] `core/data` : Room KMP, DataStore KMP, fichiers, device name, cookies, `AvPlayerMediaPlayer`.
+- [x] Critère de sortie : `:kotlinYtmusicScraper:compileKotlinIosArm64` et
       `:data:compileKotlinIosArm64` passent en CI.
+- [ ] Keychain à la place des SharedPreferences Android pour les secrets.
 
 ### Phase 2 — UI + lecteur
-- [ ] Activer la cible iOS de Compose Multiplatform sur `composeApp`.
-- [ ] Remplacer les 55 `expect` d'UI par leurs `actual` iOS (barres système, permissions,
-      partage, PIP, caméra, dynamic color, WebView…).
-- [ ] Retirer `coil-network-okhttp` du common (utiliser le fetcher Ktor/Darwin).
-- [ ] Lecteur `AVPlayer` + file d'attente + crossfade/égaliseur (AVAudioEngine) + vitesse.
+- [x] Activer la cible iOS de Compose Multiplatform sur `composeApp`.
+- [x] Remplacer les `expect` d'UI par leurs `actual` iOS (barres système, permissions,
+      partage, caméra, WebView, volume, pickers, Bitmap/ImageIo…).
+- [x] Retirer `coil-network-okhttp` du common (fetcher Ktor/Darwin côté iOS).
+- [x] Lecteur `AVPlayer` + file d'attente + vidéo (couche `core/data`).
+- [x] Coquille `iosApp/` (XcodeGen) qui héberge `ComposeUIViewController`.
 - [ ] `MPNowPlayingInfoCenter` + `MPRemoteCommandCenter` pour l'écran verrouillé.
-- [ ] Coquille `iosApp/` (XcodeGen) qui héberge `ComposeUIViewController`.
-- [ ] Critère de sortie : l'app se lance sur simulateur et lit un morceau.
+- [ ] Crossfade/égaliseur (AVAudioEngine), PIP, Chromecast, QR caméra réels.
+- [ ] Critère de sortie : l'app se lance sur l'iPhone et lit un morceau.
 
 ### Phase 3 — Le reste
 - [ ] Téléchargements hors ligne, sauvegarde/restauration, partage d'images.
@@ -179,7 +184,9 @@ C'est plus long qu'un MVP SwiftUI séparé, mais c'est la seule voie qui garde L
 
 ## 5. Comment obtenir un IPA sideloadable
 
-L'IPA sera produit par un **runner macOS de GitHub Actions** (gratuit pour un dépôt public) :
+L'IPA est produite par le workflow **iOS IPA** (`.github/workflows/ios-ipa.yml`) sur un runner
+macOS : XcodeGen génère `iosApp/Limusic.xcodeproj`, une phase de build Xcode exécute
+`:composeApp:embedAndSignAppleFrameworkForXcode` (framework + ressources Compose), puis :
 
 ```bash
 xcodebuild -project iosApp/Limusic.xcodeproj \
@@ -189,6 +196,9 @@ xcodebuild -project iosApp/Limusic.xcodeproj \
 mkdir -p Payload && cp -R build/Build/Products/Release-iphoneos/Limusic.app Payload/
 zip -r Limusic-unsigned.ipa Payload
 ```
+
+Lancer « iOS IPA » depuis l'onglet Actions, puis télécharger l'artefact
+`Limusic-unsigned-ipa`.
 
 Puis, sur ton PC (Windows ou Mac) ou depuis l'iPhone :
 
