@@ -17,6 +17,8 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.readValue
 import platform.CoreGraphics.CGRectZero
 import platform.Foundation.NSDate
+import platform.Foundation.NSHTTPCookie
+import platform.Foundation.NSHTTPCookieStorage
 import platform.Foundation.NSURL
 import platform.Foundation.NSURLRequest
 import platform.Foundation.distantPast
@@ -35,6 +37,7 @@ actual fun createWebViewCookieManager(): WebViewCookieManager =
         override fun getCookie(url: String): String = cookieHeader(url)
 
         override fun removeAllCookies(done: () -> Unit) {
+            NSHTTPCookieStorage.sharedHTTPCookieStorage.removeCookiesSinceDate(NSDate.distantPast)
             WKWebsiteDataStore.defaultDataStore().removeDataOfTypes(
                 dataTypes = setOf(WKWebsiteDataTypeCookies),
                 modifiedSince = NSDate.distantPast,
@@ -88,6 +91,13 @@ private class WebViewDelegate(
         webView: WKWebView,
         didFinishNavigation: WKNavigation?,
     ) {
-        webView.URL?.absoluteString?.let(onFinished)
+        // WKWebView keeps its own cookie jar: copy it into NSHTTPCookieStorage before announcing
+        // the page, because the common sign-in code reads the Cookie header synchronously right
+        // after this callback and would otherwise see an empty session.
+        webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies ->
+            val storage = NSHTTPCookieStorage.sharedHTTPCookieStorage
+            cookies.forEach { cookie -> storage.setCookie(cookie as NSHTTPCookie) }
+            webView.URL?.absoluteString?.let(onFinished)
+        }
     }
 }

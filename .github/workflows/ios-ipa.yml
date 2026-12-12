@@ -1,0 +1,71 @@
+name: iOS IPA
+
+# Builds the shared Compose framework, wraps it in the Xcode shell and uploads an unsigned IPA.
+# Sideload it with Sideloadly/AltStore (see IOS-PORT.md §5); iOS installs nothing unsigned.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+
+      # AGP configures every module even when only the iOS framework is built and wants an SDK path.
+      - name: Point Gradle at the runner's Android SDK
+        run: echo "sdk.dir=$ANDROID_HOME" >> local.properties
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate the Xcode project
+        working-directory: iosApp
+        run: xcodegen generate
+
+      # The Xcode target's build phase runs :composeApp:embedAndSignAppleFrameworkForXcode, which
+      # also syncs Compose resources into the app bundle.
+      - name: Build the app (unsigned)
+        run: |
+          xcodebuild \
+            -project iosApp/Limusic.xcodeproj \
+            -scheme Limusic \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build
+
+      - name: Package the IPA
+        run: |
+          APP="$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' -print -quit)"
+          test -n "$APP"
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry Limusic-unsigned.ipa Payload
+          ls -lh Limusic-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Limusic-unsigned-ipa
+          path: Limusic-unsigned.ipa
+          if-no-files-found: error

@@ -400,7 +400,14 @@ internal class AvPlayerMediaPlayer : MediaPlayerInterface {
     ) {
         val item = items.getOrNull(newIndex) ?: return
         val uri = item.uri ?: item.mediaId
-        val nsUrl = NSURL.URLWithString(uri) ?: return
+        // Downloaded songs arrive as plain sandbox paths; streams as http(s) URLs. URLWithString
+        // happily builds a scheme-less URL for a path, which AVPlayer cannot open, so pick by shape.
+        val nsUrl =
+            if (uri.startsWith("http://") || uri.startsWith("https://")) {
+                NSURL.URLWithString(uri)
+            } else {
+                NSURL.fileURLWithPath(uri)
+            } ?: return
         index = newIndex
         stopped = false
         reportedFailure = false

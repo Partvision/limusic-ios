@@ -1,0 +1,54 @@
+# XcodeGen project for the iOS shell. Generate with `xcodegen generate` in this directory.
+#
+# The shared UI is a Kotlin framework built by Gradle in a build phase
+# (`:composeApp:embedAndSignAppleFrameworkForXcode`), the standard Compose Multiplatform setup: it
+# links the framework, copies it into the app and syncs Compose resources (strings, fonts, images).
+name: Limusic
+options:
+  bundleIdPrefix: com.simohypers
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+settings:
+  base:
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+targets:
+  Limusic:
+    type: application
+    platform: iOS
+    sources:
+      - path: Limusic
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.simohypers.limusic
+        PRODUCT_NAME: Limusic
+        INFOPLIST_FILE: Limusic/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGN_IDENTITY: ""
+        FRAMEWORK_SEARCH_PATHS:
+          - "$(inherited)"
+          - "$(SRCROOT)/../composeApp/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)"
+        OTHER_LDFLAGS: "$(inherited) -framework ComposeApp"
+    preBuildScripts:
+      - name: Build the Compose framework
+        script: |
+          cd "$SRCROOT/.."
+          ./gradlew --no-daemon -Dorg.gradle.jvmargs="-Xmx4g -XX:+UseParallelGC -Dfile.encoding=UTF-8" :composeApp:embedAndSignAppleFrameworkForXcode
+        basedOnDependencyAnalysis: false
+schemes:
+  Limusic:
+    build:
+      targets:
+        Limusic: all
+    run:
+      config: Debug
+    archive:
+      config: Release
