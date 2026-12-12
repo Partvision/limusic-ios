@@ -201,6 +201,12 @@ object ITAG {
     /** Opus 256 kbps, adaptive audio — the "High" setting. YouTube serves it to Premium accounts only. */
     const val AUDIO_OPUS_HIGH: Int = 774
 
+    /** AAC 48 kbps, adaptive audio — the MP4 twin of [AUDIO_OPUS_LOW]. */
+    const val AUDIO_AAC_LOW: Int = 139
+
+    /** AAC 128 kbps, adaptive audio — the MP4 twin of [AUDIO_OPUS_MEDIUM]. */
+    const val AUDIO_AAC_MEDIUM: Int = 140
+
     /**
      * AAC 256 kbps, adaptive audio — the AAC twin of [AUDIO_OPUS_HIGH]. An account entitled to
      * high-quality audio is given one family or the other, so this is the fallback when 774 is absent.
@@ -220,7 +226,23 @@ object ITAG {
     const val MUXED_360P: Int = 18
 
     /** Every adaptive audio itag the app knows how to play. */
-    val AUDIO: Set<Int> = setOf(AUDIO_OPUS_LOW, AUDIO_OPUS_MEDIUM, AUDIO_OPUS_HIGH, AUDIO_AAC_HIGH)
+    val AUDIO: Set<Int> =
+        setOf(AUDIO_OPUS_LOW, AUDIO_OPUS_MEDIUM, AUDIO_OPUS_HIGH, AUDIO_AAC_LOW, AUDIO_AAC_MEDIUM, AUDIO_AAC_HIGH)
+
+    /** The MP4/AAC renditions, playable by every backend including AVPlayer. */
+    val AAC: Set<Int> = setOf(AUDIO_AAC_LOW, AUDIO_AAC_MEDIUM, AUDIO_AAC_HIGH)
+
+    /**
+     * The AAC rendition closest to [itag], for a player that cannot open WebM/Opus. Null for an
+     * itag this map does not know. The order to try is the twin first, then the other AAC itags.
+     */
+    fun aacTwinOf(itag: Int?): Int? =
+        when (itag) {
+            AUDIO_OPUS_LOW, AUDIO_AAC_LOW -> AUDIO_AAC_LOW
+            AUDIO_OPUS_MEDIUM, AUDIO_AAC_MEDIUM -> AUDIO_AAC_MEDIUM
+            AUDIO_OPUS_HIGH, AUDIO_AAC_HIGH -> AUDIO_AAC_HIGH
+            else -> null
+        }
 
     /** Every adaptive video itag the app knows how to play. */
     val VIDEO: Set<Int> = setOf(VIDEO_1080P, VIDEO_720P, VIDEO_360P)

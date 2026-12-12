@@ -7,6 +7,7 @@ import com.simohypers.limusic.common.STREAM_QUALITY
 import com.simohypers.limusic.common.VIDEO_QUALITY
 import com.simohypers.limusic.data.db.datasource.LocalDataSource
 import com.simohypers.limusic.data.mapping.toTrack
+import com.simohypers.limusic.data.player.playsWebmOpus
 import com.simohypers.limusic.domain.data.entities.NewFormatEntity
 import com.simohypers.limusic.domain.data.model.browse.album.Track
 import com.simohypers.limusic.domain.data.player.HlsAudioFallbacks
@@ -146,12 +147,29 @@ internal class StreamRepositoryImpl(
                     // The chosen itag, then its 256 kbps twin, then the best audio this response
                     // has. "High" is a Premium rendition: without Premium neither 256 kbps itag is
                     // there, and the old fallback below could land on a video-only stream.
+                    // AVPlayer has no WebM demuxer, so it is offered the AAC twins first: the
+                    // Opus streams it cannot open must never win the lookup.
+                    val chosenItags =
+                        if (playsWebmOpus) {
+                            listOfNotNull(itag, ITAG.highQualityTwinOf(itag))
+                        } else {
+                            listOfNotNull(
+                                ITAG.aacTwinOf(itag),
+                                ITAG.AUDIO_AAC_HIGH,
+                                ITAG.AUDIO_AAC_MEDIUM,
+                                ITAG.AUDIO_AAC_LOW,
+                            ).distinct()
+                        }
+                    val playableAudio = formatList.filter { it.isAudio && it.url.isNullOrEmpty().not() }
                     val audioFormat =
-                        listOfNotNull(itag, ITAG.highQualityTwinOf(itag))
-                            .firstNotNullOfOrNull { wanted -> formatList.find { it.itag == wanted } }
-                            ?: formatList
-                                .filter { it.isAudio && it.url.isNullOrEmpty().not() }
-                                .maxByOrNull { it.bitrate }
+                        chosenItags.firstNotNullOfOrNull { wanted -> playableAudio.find { it.itag == wanted } }
+                            ?: if (playsWebmOpus) {
+                                playableAudio.maxByOrNull { it.bitrate }
+                            } else {
+                                playableAudio
+                                    .filter { it.mimeType?.startsWith("audio/mp4") == true }
+                                    .maxByOrNull { it.bitrate }
+                            }
                     var format =
                         if (isVideo) {
                             videoFormat

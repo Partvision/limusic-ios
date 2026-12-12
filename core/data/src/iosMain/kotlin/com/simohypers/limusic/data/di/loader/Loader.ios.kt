@@ -24,7 +24,7 @@ actual fun loadMediaService() {
                 CoroutineScope(Dispatchers.Main + SupervisorJob())
             }
             single<MediaPlayerInterface>(createdAtStart = true) {
-                AvPlayerMediaPlayer()
+                AvPlayerMediaPlayer(streamRepository = get(), dataStoreManager = get())
             }
             // Bindings Android declares in its media3 module: the shared ViewModels inject them,
             // so without an iOS answer Koin throws while composing the first screen.

@@ -1,16 +1,27 @@
 package com.simohypers.limusic.data.mediaservice
 
+import com.simohypers.limusic.common.MERGING_DATA_TYPE
 import com.simohypers.limusic.domain.data.player.GenericCastState
 import com.simohypers.limusic.domain.data.player.GenericMediaItem
 import com.simohypers.limusic.domain.data.player.GenericPlaybackParameters
 import com.simohypers.limusic.domain.data.player.PlayerConstants
 import com.simohypers.limusic.domain.data.player.PlayerError
+import com.simohypers.limusic.domain.extension.now
+import com.simohypers.limusic.domain.manager.DataStoreManager
 import com.simohypers.limusic.domain.mediaservice.player.MediaPlayerInterface
 import com.simohypers.limusic.domain.mediaservice.player.MediaPlayerListener
+import com.simohypers.limusic.domain.repository.StreamRepository
 import com.simohypers.limusic.logger.Logger
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.useContents
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.lastOrNull
+import kotlinx.coroutines.launch
 import platform.AVFAudio.AVAudioSession
 import platform.AVFAudio.AVAudioSessionCategoryPlayback
 import platform.AVFAudio.setActive
@@ -58,12 +69,20 @@ import kotlin.math.roundToLong
  * makes a replacement an explicit, observable event.
  */
 @OptIn(ExperimentalForeignApi::class)
-internal class AvPlayerMediaPlayer : MediaPlayerInterface {
+internal class AvPlayerMediaPlayer(
+    private val streamRepository: StreamRepository,
+    private val dataStoreManager: DataStoreManager,
+) : MediaPlayerInterface {
     private val player = AVPlayer().apply {
         automaticallyWaitsToMinimizeStalling = true
         preventsDisplaySleepDuringVideoPlayback = false
     }
     private val listeners = mutableListOf<MediaPlayerListener>()
+
+    // The handler calls into the player from the main thread and AVPlayer wants its item swapped
+    // there too; stream resolution is the only thing that leaves it.
+    private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+    private var resolveJob: Job? = null
 
     private var items = emptyList<GenericMediaItem>()
     private var index = -1
@@ -78,6 +97,9 @@ internal class AvPlayerMediaPlayer : MediaPlayerInterface {
     private var lastDuration = 0L
     private var stopped = false
     private var reportedFailure = false
+
+    /** Where the track should start once its URL is resolved; also holds a seek made meanwhile. */
+    private var pendingPositionMs = 0L
 
     private var _playWhenReady = false
     private var _volume = 1f
@@ -113,6 +135,11 @@ internal class AvPlayerMediaPlayer : MediaPlayerInterface {
     override fun stop() {
         _playWhenReady = false
         stopped = true
+        pendingPositionMs = 0L
+        resolveJob?.cancel()
+        playerItem = null
+        detachItemObserver()
+        player.replaceCurrentItemWithPlayerItem(null)
         player.pause()
         player.seekToTime(CMTimeMakeWithSeconds(0.0, 600))
         setState(PlayerConstants.STATE_IDLE)
@@ -121,6 +148,12 @@ internal class AvPlayerMediaPlayer : MediaPlayerInterface {
     }
 
     override fun seekTo(positionMs: Long) {
+        if (playerItem == null) {
+            // Still resolving: remember it, playResolved starts there.
+            pendingPositionMs = positionMs
+            notifySeeked(positionMs)
+            return
+        }
         player.seekToTime(
             CMTimeMakeWithSeconds(positionMs / 1000.0, 600),
             toleranceBefore = CMTimeMakeWithSeconds(0.0, 600),
@@ -221,6 +254,8 @@ internal class AvPlayerMediaPlayer : MediaPlayerInterface {
     }
 
     override fun clearMediaItems() {
+        resolveJob?.cancel()
+        pendingPositionMs = 0L
         items = emptyList()
         index = -1
         playerItem = null
@@ -378,6 +413,7 @@ internal class AvPlayerMediaPlayer : MediaPlayerInterface {
 
     override fun release() {
         detachItemObserver()
+        resolveJob?.cancel()
         timeObserver?.let {
             player.removeTimeObserver(it)
             timeObserver = null
@@ -388,6 +424,7 @@ internal class AvPlayerMediaPlayer : MediaPlayerInterface {
         items = emptyList()
         index = -1
         listeners.clear()
+        scope.cancel()
     }
 
     // ---------------------------------------------------------------- internals
@@ -399,45 +436,129 @@ internal class AvPlayerMediaPlayer : MediaPlayerInterface {
         reason: Int,
     ) {
         val item = items.getOrNull(newIndex) ?: return
-        val uri = item.uri ?: item.mediaId
-        // Downloaded songs arrive as plain sandbox paths; streams as http(s) URLs. URLWithString
-        // happily builds a scheme-less URL for a path, which AVPlayer cannot open, so pick by shape.
-        val nsUrl =
-            if (uri.startsWith("http://") || uri.startsWith("https://")) {
-                NSURL.URLWithString(uri)
-            } else {
-                NSURL.fileURLWithPath(uri)
-            } ?: return
         index = newIndex
         stopped = false
         reportedFailure = false
+        _playWhenReady = play
+        pendingPositionMs = positionMs
+        resolveJob?.cancel()
         detachItemObserver()
+        playerItem = null
+        player.replaceCurrentItemWithPlayerItem(null)
 
+        setState(PlayerConstants.STATE_BUFFERING)
+        notifyLoading(true)
+        listeners.toList().forEach { it.onMediaItemTransition(item, reason) }
+        notifyTimeline()
+        Logger.d("AvPlayer", "load $newIndex ${item.mediaId} at ${positionMs}ms (play=$play)")
+
+        // The queue only carries video ids; turning one into a playable URL is a network round
+        // trip (AVPlayer cannot read youtube.com itself), so it happens off this call.
+        resolveJob =
+            scope.launch {
+                val url =
+                    try {
+                        resolveUri(item)
+                    } catch (t: Throwable) {
+                        Logger.e("AvPlayer", "resolve failed for ${item.mediaId}: ${t.message}")
+                        null
+                    }
+                if (url == null) {
+                    failLoad(item, "Aucun flux lisible pour ${item.mediaId}")
+                } else {
+                    playResolved(newIndex, item, url)
+                }
+            }
+    }
+
+    /**
+     * Turns a queue entry into something AVPlayer can open.
+     *
+     * Queue entries are video ids (the Android player resolves them inside its MediaSource), plain
+     * sandbox paths for files, or already-resolved http(s)/HLS URLs. Only the first kind needs a
+     * lookup: the format row is reused until it expires, then YouTube is asked again.
+     */
+    private suspend fun resolveUri(item: GenericMediaItem): String? {
+        val raw = item.uri?.takeIf { it.isNotBlank() } ?: item.mediaId
+        if (raw.startsWith("http://") || raw.startsWith("https://") || raw.startsWith("file://")) return raw
+
+        val isVideo = raw.startsWith(MERGING_DATA_TYPE.VIDEO)
+        val videoId = raw.removePrefix(MERGING_DATA_TYPE.VIDEO)
+        val cacheKey = if (isVideo) "${MERGING_DATA_TYPE.VIDEO}$videoId" else videoId
+        val cached = streamRepository.getNewFormat(cacheKey).firstOrNull()
+        val cachedUrl = if (isVideo) cached?.videoUrl else cached?.audioUrl
+        if (cached != null && cachedUrl != null && cached.expiredTime > now()) {
+            Logger.d("AvPlayer", "cached stream for $videoId (itag ${cached.itag})")
+            return cachedUrl
+        }
+
+        val fresh =
+            streamRepository
+                .getStream(dataStoreManager, videoId, isDownloading = false, isVideo = isVideo)
+                .lastOrNull { it != null }
+        if (fresh == null) Logger.e("AvPlayer", "no stream URL for $videoId")
+        return fresh?.let(::withoutRange)
+    }
+
+    /**
+     * `getStream` tailors its URL to ExoPlayer: a fixed `range=0-<size>` query keeps the byte
+     * window deterministic there. AVPlayer negotiates ranges through HTTP headers itself and the
+     * same query would pin it to that one window, so hand it the plain URL.
+     */
+    private fun withoutRange(url: String): String = url.substringBefore("&range=")
+
+    private fun playResolved(
+        targetIndex: Int,
+        item: GenericMediaItem,
+        url: String,
+    ) {
+        if (stopped || index != targetIndex || items.getOrNull(targetIndex)?.mediaId != item.mediaId) return
+        val nsUrl =
+            if (url.startsWith("http://") || url.startsWith("https://")) {
+                NSURL.URLWithString(url)
+            } else {
+                NSURL.fileURLWithPath(url)
+            } ?: return
+
+        detachItemObserver()
         val asset = AVURLAsset(uRL = nsUrl, options = null)
         val newItem = AVPlayerItem(asset = asset)
         playerItem = newItem
         player.replaceCurrentItemWithPlayerItem(newItem)
         attachItemObserver(newItem)
 
-        setState(PlayerConstants.STATE_BUFFERING)
-        notifyLoading(true)
-        if (positionMs > 0L) {
+        if (pendingPositionMs > 0L) {
             player.seekToTime(
-                CMTimeMakeWithSeconds(positionMs / 1000.0, 600),
+                CMTimeMakeWithSeconds(pendingPositionMs / 1000.0, 600),
                 toleranceBefore = CMTimeMakeWithSeconds(0.0, 600),
                 toleranceAfter = CMTimeMakeWithSeconds(0.0, 600),
             )
         }
-        _playWhenReady = play
-        if (play) {
+        if (_playWhenReady) {
             player.play()
             applyRate()
         } else {
             player.pause()
         }
-        listeners.toList().forEach { it.onMediaItemTransition(item, reason) }
-        notifyTimeline()
-        Logger.d("AvPlayer", "load $newIndex ${item.mediaId} at ${positionMs}ms (play=$play)")
+    }
+
+    private fun failLoad(
+        item: GenericMediaItem,
+        message: String,
+    ) {
+        setState(PlayerConstants.STATE_IDLE)
+        notifyIsPlaying(false)
+        notifyLoading(false)
+        Logger.e("AvPlayer", "load failed for ${item.mediaId}: $message")
+        listeners.toList().forEach {
+            it.onPlayerError(
+                PlayerError(
+                    errorCode = 0,
+                    errorCodeName = "ERROR_CODE_IO_NETWORK_CONNECTION_FAILED",
+                    message = message,
+                ),
+            )
+        }
     }
 
     private fun attachItemObserver(item: AVPlayerItem) {
@@ -489,6 +610,15 @@ internal class AvPlayerMediaPlayer : MediaPlayerInterface {
                 notifyIsPlaying(false)
                 notifyLoading(false)
                 val error = item.error
+                Logger.e(
+                    "AvPlayer",
+                    "item failed: code=${error?.code} '${error?.localizedDescription}' userInfo=${error?.userInfo}",
+                )
+                // The URL may have expired between the format row being written and this play;
+                // mark it stale so the next attempt resolves a fresh one.
+                currentMediaItem?.mediaId?.removePrefix(MERGING_DATA_TYPE.VIDEO)?.let { videoId ->
+                    scope.launch { streamRepository.invalidateFormat(videoId) }
+                }
                 listeners.toList().forEach {
                     it.onPlayerError(
                         PlayerError(
