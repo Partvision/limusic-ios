@@ -15,6 +15,7 @@ import com.simohypers.limusic.logger.Logger
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.useContents
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -459,6 +460,8 @@ internal class AvPlayerMediaPlayer(
                 val url =
                     try {
                         resolveUri(item)
+                    } catch (c: CancellationException) {
+                        throw c
                     } catch (t: Throwable) {
                         Logger.e("AvPlayer", "resolve failed for ${item.mediaId}: ${t.message}")
                         null
