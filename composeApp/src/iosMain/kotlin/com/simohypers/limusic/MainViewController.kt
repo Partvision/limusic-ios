@@ -1,15 +1,6 @@
 package com.simohypers.limusic
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.ComposeUIViewController
 import coil3.ImageLoader
 import coil3.PlatformContext
@@ -29,6 +20,7 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import okio.FileSystem
 import okio.Path.Companion.toPath
 import okio.buffer
+import okio.use
 import org.koin.core.context.loadKoinModules
 import org.koin.core.context.startKoin
 import platform.Foundation.NSBundle
@@ -113,7 +105,7 @@ private fun recordSync(
 ) {
     runCatching {
         val path = "${documentsSubdirectory("logs")}/boot.log".toPath()
-        FileSystem.SYSTEM.sink(path, append = true).buffer().use { sink ->
+        FileSystem.SYSTEM.appendingSink(path).buffer().use { sink ->
             sink.writeUtf8("${NSDate().description} $step\n")
             if (detail != null) sink.writeUtf8("$detail\n\n")
         }
@@ -122,41 +114,21 @@ private fun recordSync(
 
 @Composable
 private fun BootContent() {
-    try {
-        App()
-    } catch (t: Throwable) {
-        Logger.e(TAG, "compose failed: ${t.message}", t)
-        recordSync("compose failed", t.stackTraceToString())
-        BootError(t)
-    }
-}
-
-@Composable
-private fun BootError(error: Throwable) {
-    Box(
-        modifier =
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState()),
-    ) {
-        Text(
-            text = "Limusic n'a pas pu dessiner l'interface.\n\n${error.stackTraceToString()}",
-            style = TextStyle(color = Color.Black, fontSize = 11.sp),
-        )
-    }
+    Logger.i(TAG, "first composition")
+    App()
 }
 
 @OptIn(ExperimentalForeignApi::class)
 private fun errorViewController(error: Throwable): UIViewController {
     val controller = UIViewController()
     controller.view.backgroundColor = UIColor.whiteColor
-    val text =
+    val view =
         UITextView(frame = UIScreen.mainScreen.bounds).apply {
-            text = "Limusic n'a pas pu démarrer.\n\n$error\n\n${error.stackTraceToString()}"
+            this.text = "Limusic n'a pas pu démarrer.\n\n$error\n\n${error.stackTraceToString()}"
             font = UIFont.monospacedSystemFontOfSize(11.0, UIFontWeightRegular)
             editable = false
         }
-    controller.view.addSubview(text)
+    controller.view.addSubview(view)
     return controller
 }
 
