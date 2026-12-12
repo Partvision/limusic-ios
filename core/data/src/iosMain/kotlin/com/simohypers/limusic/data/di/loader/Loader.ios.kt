@@ -2,7 +2,11 @@ package com.simohypers.limusic.data.di.loader
 
 import com.simohypers.limusic.common.Config.SERVICE_SCOPE
 import com.simohypers.limusic.data.mediaservice.AvPlayerMediaPlayer
+import com.simohypers.limusic.data.mediaservice.IosDownloadHandler
+import com.simohypers.limusic.data.repository.IosCacheRepository
+import com.simohypers.limusic.domain.mediaservice.handler.DownloadHandler
 import com.simohypers.limusic.domain.mediaservice.player.MediaPlayerInterface
+import com.simohypers.limusic.domain.repository.CacheRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -22,6 +26,10 @@ actual fun loadMediaService() {
             single<MediaPlayerInterface>(createdAtStart = true) {
                 AvPlayerMediaPlayer()
             }
+            // Bindings Android declares in its media3 module: the shared ViewModels inject them,
+            // so without an iOS answer Koin throws while composing the first screen.
+            single<CacheRepository> { IosCacheRepository() }
+            single<DownloadHandler> { IosDownloadHandler() }
         },
     )
 }
