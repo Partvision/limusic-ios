@@ -19,8 +19,9 @@ Ce dossier contient le code de [limusic-android](https://github.com/SimoHypers/l
 | Couche `core/data` KMP : Room, DataStore, fichiers, cookies, `AvPlayerMediaPlayer` | fait, compile |
 | `composeApp` en `commonMain` + 75 `actual` iOS | fait, compile |
 | Coquille `iosApp/` (XcodeGen) qui héberge `ComposeUIViewController` | faite |
-| Workflow `ios-ipa` (framework + `xcodebuild` + zip `Payload`) | écrit, premier run à valider |
-| IPA non signée à sideloader | en cours de validation |
+| Icône iOS 1024 px depuis `app_icon.png` | faite |
+| Workflow `ios-ipa` (framework + `xcodebuild` + zip `Payload`) | vert : IPA `arm64` de 43 Mo |
+| IPA non signée à sideloader | produite par la CI (`dist/Limusic-unsigned.ipa`) |
 | Fonctionnalités iOS restantes (PIP, Cast, téléchargements, widget, signature) | phases 3 et 4 |
 
 **Rien n'a été compilé sur cette machine** : elle est sous Linux, sans JDK, sans SDK Android et
