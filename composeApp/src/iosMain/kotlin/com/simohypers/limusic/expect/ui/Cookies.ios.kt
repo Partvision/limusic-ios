@@ -96,7 +96,7 @@ private class WebViewDelegate(
         // after this callback and would otherwise see an empty session.
         webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies ->
             val storage = NSHTTPCookieStorage.sharedHTTPCookieStorage
-            cookies.forEach { cookie -> storage.setCookie(cookie as NSHTTPCookie) }
+            cookies?.forEach { cookie -> storage.setCookie(cookie as NSHTTPCookie) }
             webView.URL?.absoluteString?.let(onFinished)
         }
     }
