@@ -190,15 +190,21 @@ macOS : XcodeGen génère `iosApp/Limusic.xcodeproj`, une phase de build Xcode e
 
 ```bash
 xcodebuild -project iosApp/Limusic.xcodeproj \
-  -scheme Limusic -configuration Release \
+  -scheme Limusic -configuration Debug \
   -sdk iphoneos -derivedDataPath build \
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
-mkdir -p Payload && cp -R build/Build/Products/Release-iphoneos/Limusic.app Payload/
+mkdir -p Payload && cp -R build/Build/Products/Debug-iphoneos/Limusic.app Payload/
 zip -r Limusic-unsigned.ipa Payload
 ```
 
 Lancer « iOS IPA » depuis l'onglet Actions, puis télécharger l'artefact
-`Limusic-unsigned-ipa`.
+`Limusic-unsigned-ipa` (~43 Mo).
+
+> **Pourquoi Debug et pas Release ?** Le link release de Kotlin/Native (LTO complet sur toute
+> l'app Compose) dépasse le tas de 4 Go et meurt en `OutOfMemoryError` dans
+> `DevirtualizationAnalysis` sur un runner macOS 7 Go. Le framework Debug exécute exactement le
+> même code, en plus gros et plus lent. Le passage en Release demandera un runner plus large
+> (`macos-15-large`) ou une réduction du périmètre linké.
 
 Puis, sur ton PC (Windows ou Mac) ou depuis l'iPhone :
 

@@ -29,3 +29,6 @@ sentry.properties
 /androidApp/cache/
 /lastfm/build/
 /lastfm-empty/build/
+
+# Built IPAs downloaded from Actions
+/dist/
