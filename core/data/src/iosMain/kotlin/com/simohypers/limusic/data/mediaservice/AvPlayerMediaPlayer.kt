@@ -200,6 +200,7 @@ internal class AvPlayerMediaPlayer(
         if (playerItem == null) {
             // Still resolving: remember it, playResolved starts there.
             pendingPositionMs = positionMs
+            lastKnownPositionMs = positionMs
             notifySeeked(positionMs)
             return
         }
