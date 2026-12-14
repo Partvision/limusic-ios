@@ -201,6 +201,10 @@
     <string name="update_available">Version %1$s is available</string>
     <string name="update_closes_to_install">Limusic closes while it installs</string>
     <string name="update_install">Update</string>
+    <string name="update_get_ipa">Download IPA</string>
+    <string name="update_ios_hint">Download the new IPA, then sideload it</string>
+    <string name="update_ios_body">A new IPA is on GitHub. Open the release page to download it, then install it again with Sideloadly or AltStore. Your library and playlists stay on the device.</string>
+    <string name="later">Later</string>
     <string name="update_downloading">Downloading version %1$s</string>
     <string name="update_installing">Installing version %1$s</string>
     <string name="update_failed">Update failed: %1$s</string>

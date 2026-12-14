@@ -2045,39 +2045,39 @@ fun SettingScreen(
                             )
                         }
                         SettingGroup(title = stringResource(Res.string.updates)) {
-                            // iOS installs updates from the App Store or a new sideloaded IPA, so
-                            // there is no check, banner, notification or beta channel to offer.
+                            // iOS cannot install a download, but it can still notice a new release
+                            // and open its page; only the background notification stays Android-only.
+                            SettingItem(
+                                title = stringResource(Res.string.check_for_updates),
+                                subtitle = updateCheck,
+                                smallSubtitle = true,
+                                onClick = {
+                                    if (checkingUpdates) return@SettingItem
+                                    checkingUpdates = true
+                                    coroutineScope.launch {
+                                        updateCheck = getString(Res.string.checking_for_updates)
+                                        updateCheck =
+                                            runCatching { Updater.checkNow() }.fold(
+                                                onSuccess = { found ->
+                                                    if (found == null) {
+                                                        getString(Res.string.up_to_date)
+                                                    } else {
+                                                        getString(Res.string.update_available, found.version)
+                                                    }
+                                                },
+                                                onFailure = { getString(Res.string.update_check_failed, it.message ?: it.toString()) },
+                                            )
+                                        checkingUpdates = false
+                                    }
+                                },
+                            )
+                            SettingItem(
+                                title = stringResource(Res.string.update_banner),
+                                subtitle = stringResource(Res.string.update_banner_description),
+                                smallSubtitle = true,
+                                switch = (updateBanner to { viewModel.setUpdateBanner(it) }),
+                            )
                             if (selfUpdatesSupported()) {
-                                SettingItem(
-                                    title = stringResource(Res.string.check_for_updates),
-                                    subtitle = updateCheck,
-                                    smallSubtitle = true,
-                                    onClick = {
-                                        if (checkingUpdates) return@SettingItem
-                                        checkingUpdates = true
-                                        coroutineScope.launch {
-                                            updateCheck = getString(Res.string.checking_for_updates)
-                                            updateCheck =
-                                                runCatching { Updater.checkNow() }.fold(
-                                                    onSuccess = { found ->
-                                                        if (found == null) {
-                                                            getString(Res.string.up_to_date)
-                                                        } else {
-                                                            getString(Res.string.update_available, found.version)
-                                                        }
-                                                    },
-                                                    onFailure = { getString(Res.string.update_check_failed, it.message ?: it.toString()) },
-                                                )
-                                            checkingUpdates = false
-                                        }
-                                    },
-                                )
-                                SettingItem(
-                                    title = stringResource(Res.string.update_banner),
-                                    subtitle = stringResource(Res.string.update_banner_description),
-                                    smallSubtitle = true,
-                                    switch = (updateBanner to { viewModel.setUpdateBanner(it) }),
-                                )
                                 SettingItem(
                                     title = stringResource(Res.string.update_notification),
                                     subtitle = stringResource(Res.string.update_notification_description),
@@ -2092,13 +2092,13 @@ fun SettingScreen(
                                         }
                                     ),
                                 )
-                                SettingItem(
-                                    title = stringResource(Res.string.beta_versions),
-                                    subtitle = stringResource(Res.string.beta_versions_description),
-                                    smallSubtitle = true,
-                                    switch = (betaUpdates to { viewModel.setBetaUpdates(it) }),
-                                )
                             }
+                            SettingItem(
+                                title = stringResource(Res.string.beta_versions),
+                                subtitle = stringResource(Res.string.beta_versions_description),
+                                smallSubtitle = true,
+                                switch = (betaUpdates to { viewModel.setBetaUpdates(it) }),
+                            )
                             SettingItem(
                                 title = stringResource(Res.string.whats_new),
                                 navigates = true,

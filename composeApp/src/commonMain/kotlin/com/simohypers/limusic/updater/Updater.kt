@@ -5,6 +5,7 @@ import com.simohypers.limusic.Platform
 import com.simohypers.limusic.common.AppIdentity
 import com.simohypers.limusic.domain.manager.DataStoreManager
 import com.simohypers.limusic.expect.downloadAndInstallApk
+import com.simohypers.limusic.expect.openUrl
 import com.simohypers.limusic.expect.preferredAbi
 import com.simohypers.limusic.expect.selfUpdatesSupported
 import com.simohypers.limusic.getPlatform
@@ -45,15 +46,22 @@ private const val GITHUB_IOS = "https://api.github.com/repos/exlgame/limusic-ios
 /**
  * Where this build reads release notes and update checks. The iOS port is published from its own
  * repository, so What's new shows the iOS releases instead of the Android app's (its notes name
- * features and versions that do not exist here). The updater itself never installs on iOS.
+ * features and versions that do not exist here). On iOS the update check finds new releases too,
+ * but opening one means the IPA's release page, not an in-app installer.
  */
 private val GITHUB get() = if (getPlatform() == Platform.iOS) GITHUB_IOS else GITHUB_ANDROID
 
-/** A release newer than this build, with the APK picked for this phone. */
+/**
+ * A release newer than this build. On Android it carries the APK picked for this phone; on iOS
+ * it carries the release page, because the app cannot install an IPA by itself.
+ */
 data class AvailableUpdate(
     val version: String,
-    val apkUrl: String,
-    val sha256: String,
+    /** The GitHub release page: where iOS sends the user to download the new IPA. */
+    val pageUrl: String,
+    /** Android only: the APK for this phone and the digest the installer checks. */
+    val apkUrl: String? = null,
+    val sha256: String? = null,
 )
 
 data class UpdateState(
@@ -76,6 +84,7 @@ private data class Release(
     val prerelease: Boolean = false,
     val body: String? = null,
     @SerialName("published_at") val publishedAt: String? = null,
+    @SerialName("html_url") val pageUrl: String? = null,
     val assets: List<Asset> = emptyList(),
 )
 
@@ -90,7 +99,8 @@ private data class Asset(
 /**
  * Desktop's updater on GitHub releases: a quiet check on launch and every [INTERVAL], a banner
  * above the mini player, and an install through the system's package installer. Android can't
- * downgrade, so unlike desktop there is no rollback: only a newer version is offered.
+ * downgrade, so unlike desktop there is no rollback: only a newer version is offered. On iOS the
+ * same check offers the release page instead, since only a re-sideload can replace the binary.
  */
 object Updater {
     val INTERVAL = 6.hours
@@ -130,10 +140,8 @@ object Updater {
             else -> isPrerelease(VersionManager.getVersionName())
         }
 
-    /** The newest release above this build that has an APK for this phone, or null. */
+    /** The newest release above this build with something to install (an APK) or open (an IPA), or null. */
     suspend fun findUpdate(): AvailableUpdate? {
-        // iOS cannot install what it downloads, so the check is never worth a request there.
-        if (!selfUpdatesSupported()) return null
         val current = VersionManager.getVersionName()
         // Beta takes the highest of every release, prereleases included. Turned off on an RC, it
         // keeps that RC until a release passes it, as on desktop.
@@ -143,17 +151,29 @@ object Updater {
             } else {
                 listOfNotNull(fetch("/releases/latest")?.let { json.decodeFromString<Release>(it) })
             }
+        val ios = getPlatform() == Platform.iOS
         val abi = preferredAbi()
         return releases
             .filter { !it.draft }
             .mapNotNull { release ->
                 val version = release.tag.removePrefix("v").takeIf(::isVersion) ?: return@mapNotNull null
-                val apk =
-                    release.assets.firstOrNull { it.name.endsWith("-$abi.apk") }
-                        ?: release.assets.firstOrNull { it.name.endsWith("-universal.apk") }
-                // No digest, no install: it is the only check on the download besides the signature.
-                val sha256 = apk?.digest?.removePrefix("sha256:")?.takeIf { it != apk.digest } ?: return@mapNotNull null
-                AvailableUpdate(version, apk.url, sha256.lowercase())
+                if (ios) {
+                    // The IPA is not installed by the app: the release page is the whole answer.
+                    val ipa = release.assets.firstOrNull { it.name.endsWith(".ipa") } ?: return@mapNotNull null
+                    AvailableUpdate(version, pageUrl = release.pageUrl ?: ipa.url)
+                } else {
+                    val apk =
+                        release.assets.firstOrNull { it.name.endsWith("-$abi.apk") }
+                            ?: release.assets.firstOrNull { it.name.endsWith("-universal.apk") }
+                    // No digest, no install: it is the only check on the download besides the signature.
+                    val sha256 = apk?.digest?.removePrefix("sha256:")?.takeIf { it != apk.digest } ?: return@mapNotNull null
+                    AvailableUpdate(
+                        version,
+                        pageUrl = release.pageUrl ?: apk.url,
+                        apkUrl = apk.url,
+                        sha256 = sha256.lowercase(),
+                    )
+                }
             }.maxWithOrNull { a, b -> compareVersions(a.version, b.version) }
             ?.takeIf { compareVersions(it.version, current) > 0 }
     }
@@ -166,7 +186,12 @@ object Updater {
         if (_state.value.available != null) return
         if (settings.updateBanner.first() == DataStoreManager.FALSE) return
         runCatching { findUpdate() }
-            .onSuccess { found -> if (found != null) _state.update { it.copy(available = found) } }
+            .onSuccess { found ->
+                if (found != null) {
+                    Logger.i(TAG, "Update available: ${found.version}")
+                    _state.update { it.copy(available = found) }
+                }
+            }
             .onFailure { Logger.w(TAG, "Update check failed: ${it.message}") }
     }
 
@@ -207,6 +232,12 @@ object Updater {
     fun install() {
         val offered = _state.value.available ?: return
         if (_state.value.progress != null) return
+        if (!selfUpdatesSupported()) {
+            // iOS installs nothing itself: hand the user the page with the new IPA on it.
+            Logger.i(TAG, "Opening the download page for ${offered.version}")
+            openUrl(offered.pageUrl)
+            return
+        }
         _state.update { it.copy(progress = 0f) }
         scope.launch { install(offered) }
     }
@@ -214,9 +245,12 @@ object Updater {
     private suspend fun install(offered: AvailableUpdate) {
         // The banner can sit for hours; a release whose APK was replaced since has a new digest.
         val update = runCatching { findUpdate() }.getOrNull() ?: offered
+        val apkUrl = update.apkUrl
+        val sha256 = update.sha256
+        if (apkUrl == null || sha256 == null) return
         _state.value = UpdateState(available = update, progress = 0f)
         val error =
-            downloadAndInstallApk(update.apkUrl, update.sha256, identity.userAgent) { p ->
+            downloadAndInstallApk(apkUrl, sha256, identity.userAgent) { p ->
                 _state.update { it.copy(progress = p) }
             }
         // Only reached when the update didn't happen: a successful one ends this process.

@@ -57,6 +57,7 @@ import com.simohypers.limusic.expect.currentOrientation
 import com.simohypers.limusic.ui.component.LimusicNavigationRail
 import com.simohypers.limusic.ui.component.BusyPill
 import com.simohypers.limusic.ui.component.UpdateBanner
+import com.simohypers.limusic.ui.component.UpdatePrompt
 import com.simohypers.limusic.ui.screen.home.SharePrompt
 import com.simohypers.limusic.ui.icon.ArrowForwardIos
 import com.simohypers.limusic.ui.icon.LimusicIcons
@@ -555,6 +556,7 @@ fun App(
                             .padding(horizontal = 8.dp)
                             .padding(bottom = innerPadding.calculateBottomPadding() + 8.dp),
                     )
+                    UpdatePrompt()
                 }
 
                 if (isShowNowPlaylistScreen && !isTabletLandscape) {

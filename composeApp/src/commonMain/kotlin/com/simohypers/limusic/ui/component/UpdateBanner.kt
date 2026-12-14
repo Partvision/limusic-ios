@@ -13,19 +13,25 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.simohypers.limusic.expect.selfUpdatesSupported
 import com.simohypers.limusic.ui.icon.Close
 import com.simohypers.limusic.ui.icon.LimusicIcons
 import com.simohypers.limusic.ui.theme.rounded
@@ -33,11 +39,15 @@ import com.simohypers.limusic.ui.theme.typo
 import com.simohypers.limusic.updater.Updater
 import limusic.composeapp.generated.resources.Res
 import limusic.composeapp.generated.resources.close
+import limusic.composeapp.generated.resources.later
 import limusic.composeapp.generated.resources.update_available
 import limusic.composeapp.generated.resources.update_closes_to_install
 import limusic.composeapp.generated.resources.update_downloading
+import limusic.composeapp.generated.resources.update_get_ipa
 import limusic.composeapp.generated.resources.update_install
 import limusic.composeapp.generated.resources.update_installing
+import limusic.composeapp.generated.resources.update_ios_body
+import limusic.composeapp.generated.resources.update_ios_hint
 import org.jetbrains.compose.resources.stringResource
 
 /** Desktop's update banner: "Version X is available" with Update and ✕, progress in place. */
@@ -70,10 +80,10 @@ fun UpdateBanner(modifier: Modifier = Modifier) {
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
-                        if (progress != null && progress < 1f) {
-                            "${(progress * 100).toInt()}%"
-                        } else {
-                            stringResource(Res.string.update_closes_to_install)
+                        when {
+                            progress != null && progress < 1f -> "${(progress * 100).toInt()}%"
+                            !selfUpdatesSupported() -> stringResource(Res.string.update_ios_hint)
+                            else -> stringResource(Res.string.update_closes_to_install)
                         },
                         style = typo().bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -85,7 +95,10 @@ fun UpdateBanner(modifier: Modifier = Modifier) {
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         modifier = Modifier.height(36.dp),
                     ) {
-                        Text(stringResource(Res.string.update_install), style = typo().labelLarge)
+                        Text(
+                            stringResource(if (selfUpdatesSupported()) Res.string.update_install else Res.string.update_get_ipa),
+                            style = typo().labelLarge,
+                        )
                     }
                     IconButton(onClick = Updater::dismiss) {
                         Icon(
@@ -105,4 +118,39 @@ fun UpdateBanner(modifier: Modifier = Modifier) {
             }
         }
     }
+}
+
+/**
+ * iOS's version of the update offer: the app cannot replace its own binary, so the dialog explains
+ * that the update is a new IPA and sends the user to the release page. Shown once per version per
+ * run of the app; "Later" leaves the banner up for whenever they are ready.
+ */
+@Composable
+fun UpdatePrompt(modifier: Modifier = Modifier) {
+    if (selfUpdatesSupported()) return
+    val state by Updater.state.collectAsStateWithLifecycle()
+    val update = state.available ?: return
+    var asked by rememberSaveable { mutableStateOf<String?>(null) }
+    if (asked == update.version) return
+    AlertDialog(
+        modifier = modifier,
+        onDismissRequest = { asked = update.version },
+        title = { Text(stringResource(Res.string.update_available, update.version)) },
+        text = { Text(stringResource(Res.string.update_ios_body)) },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    asked = update.version
+                    Updater.install()
+                },
+            ) {
+                Text(stringResource(Res.string.update_get_ipa))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { asked = update.version }) {
+                Text(stringResource(Res.string.later))
+            }
+        },
+    )
 }
