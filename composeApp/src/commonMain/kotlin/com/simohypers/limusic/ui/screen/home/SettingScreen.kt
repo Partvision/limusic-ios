@@ -399,6 +399,39 @@ enum class SettingsSection(
     ABOUT(Res.string.about, Res.string.settings_about_hint, LimusicIcons.Info),
 }
 
+/**
+ * The one-line summary under a section's name. Playback and Data list what the page really holds
+ * on this build, from [PlatformCapabilities]: the stored hints name the equalizer, crossfade,
+ * downloads and backup, which the iOS port hides, and a description that advertises rows the page
+ * does not have is worse than a shorter one. Each word comes from the strings table, so the
+ * summary follows the language and the capability flags together.
+ */
+@Composable
+private fun SettingsSection.hintText(): String =
+    when (this) {
+        SettingsSection.PLAYBACK ->
+            buildList {
+                add(stringResource(Res.string.quality))
+                if (PlatformCapabilities.equalizer) add(stringResource(Res.string.equalizer))
+                if (PlatformCapabilities.crossfade) add(stringResource(Res.string.crossfade))
+                add(stringResource(Res.string.queue))
+            }.joinToString(", ")
+
+        SettingsSection.DATA ->
+            buildList {
+                if (PlatformCapabilities.downloads) add(stringResource(Res.string.settings_downloads))
+                if (PlatformCapabilities.storageStats) add(stringResource(Res.string.storage))
+                add(stringResource(Res.string.listening_history))
+                add(
+                    stringResource(
+                        if (PlatformCapabilities.backupRestore) Res.string.backup else Res.string.import_data,
+                    ),
+                )
+            }.joinToString(", ")
+
+        else -> stringResource(hint)
+    }
+
 @OptIn(
     ExperimentalMaterial3Api::class,
     ExperimentalCoilApi::class,
@@ -634,7 +667,7 @@ fun SettingScreen(
                             SettingsSection.entries.forEach { page ->
                                 SettingItem(
                                     title = stringResource(page.title),
-                                    subtitle = stringResource(page.hint),
+                                    subtitle = page.hintText(),
                                     smallSubtitle = true,
                                     leading = { Icon(page.icon, contentDescription = null) },
                                     navigates = true,

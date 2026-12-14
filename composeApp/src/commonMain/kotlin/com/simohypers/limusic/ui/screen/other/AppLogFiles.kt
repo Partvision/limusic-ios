@@ -1,7 +1,9 @@
 package com.simohypers.limusic.ui.screen.other
 
+import com.simohypers.limusic.Platform
 import com.simohypers.limusic.domain.extension.epochMillisToLocalDateTime
 import com.simohypers.limusic.domain.extension.now
+import com.simohypers.limusic.getPlatform
 import com.simohypers.limusic.logger.Logger
 import com.simohypers.limusic.expect.shareImage
 import com.simohypers.limusic.deviceSummary
@@ -349,7 +351,15 @@ internal suspend fun exportLog(chooserTitle: String): Boolean {
     return shareImage(bytes, fileName, chooserTitle, mimeType = "text/plain")
 }
 
-private const val NEW_ISSUE = "https://github.com/SimoHypers/limusic-android/issues/new"
+/**
+ * Where the About screen files bugs and feature requests. Each build reports against the
+ * repository that publishes it: the iOS port has its own releases and issue templates, and a
+ * report filed on the Android tracker is invisible to this project.
+ */
+private val ISSUE_TRACKER get() =
+    if (getPlatform() == Platform.iOS) "https://github.com/exlgame/limusic-ios" else "https://github.com/SimoHypers/limusic-android"
+
+private val NEW_ISSUE get() = "$ISSUE_TRACKER/issues/new"
 
 /**
  * GitHub's bug form (`.github/ISSUE_TEMPLATE/bug_report.yml`) with the version and the phone filled
@@ -360,7 +370,14 @@ internal fun bugFormUrl(): String {
     return "$NEW_ISSUE?template=bug_report.yml&version=${enc(VersionManager.getVersionName())}&phone=${enc(deviceSummary())}"
 }
 
-internal const val FEATURE_FORM_URL = "https://github.com/SimoHypers/limusic-android/discussions/new?category=ideas"
+internal val FEATURE_FORM_URL: String
+    get() =
+        if (getPlatform() == Platform.iOS) {
+            // The iOS repository has no Discussions; its idea form is an issue template.
+            "$ISSUE_TRACKER/issues/new?template=feature_request.yml"
+        } else {
+            "https://github.com/SimoHypers/limusic-android/discussions/new?category=ideas"
+        }
 
 /** RFC 3986 percent-encoding; `URLEncoder` does not exist outside the JVM, and `+` is wrong in a query value. */
 private fun percentEncode(text: String): String {

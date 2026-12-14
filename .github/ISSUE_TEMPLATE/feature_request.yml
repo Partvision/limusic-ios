@@ -1,0 +1,33 @@
+name: An idea or a missing feature
+description: Suggest something the iOS app should do. Not a bug: use the other form for that.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like the app to do?
+      description: The feature, in your own words. What you tried, and where it stopped.
+      placeholder: Let me download an album so it plays without a connection.
+    validations:
+      required: true
+
+  - type: textarea
+    id: why
+    attributes:
+      label: Why does it matter to you?
+      description: Optional. What you do today instead, or where you saw it work well.
+
+  - type: input
+    id: version
+    attributes:
+      label: Which version of Limusic?
+      description: Settings -> About. Skip this if you cannot find it.
+      placeholder: "0.1.0"
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: >
+        Optional. Screenshots from another player, links, sketches. Drag or attach images
+        straight into this box.

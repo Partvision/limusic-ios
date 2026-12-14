@@ -7,7 +7,7 @@ body:
     attributes:
       label: What went wrong?
       description: In your own words. What you did, and what the app did instead.
-      placeholder: I tapped play on a song and nothing happened, the mini player stayed empty.
+      placeholder: I tapped play on a song and the audio stopped halfway through.
     validations:
       required: true
 
@@ -16,23 +16,23 @@ body:
     attributes:
       label: Which version of Limusic?
       description: Settings -> About. Skip this if you cannot find it.
-      placeholder: "1.0.0"
+      placeholder: "0.1.0"
 
   - type: input
     id: phone
     attributes:
-      label: Which phone, and which Android version?
+      label: Which device and iOS version?
       description: Skip this if you paste the app log below, it has both.
-      placeholder: Pixel 8, Android 15
+      placeholder: iPhone 15, iOS 27.0.1
 
   - type: textarea
     id: log
     attributes:
       label: App log
       description: >
-        Helps the most with anything about playback, downloads or sign-in. Settings -> About ->
-        Report a bug copies it for you: long-press here and paste. Cookies, tokens, signed links
-        and IP addresses are taken out of it; the names of songs you played stay in.
+        Helps the most with anything about playback, sign-in or the lock screen. Settings ->
+        About -> Report a bug copies it for you: long-press here and paste. Cookies, tokens,
+        signed links and IP addresses are taken out of it; the names of songs you played stay in.
       render: text
 
   - type: textarea

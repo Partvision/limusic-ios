@@ -1,11 +1,11 @@
 blank_issues_enabled: false
 contact_links:
   - name: Idea or feature request
-    url: https://github.com/SimoHypers/limusic-android/discussions/categories/ideas
-    about: Post it in Ideas, where others can upvote it. Issues are for bugs.
-  - name: Question, or not sure it is a bug
-    url: https://github.com/SimoHypers/limusic-android/discussions/categories/q-a
-    about: Ask here, no form to fill in.
+    url: https://github.com/exlgame/limusic-ios/issues/new?template=feature_request.yml
+    about: Suggest something the iOS app should do.
+  - name: Something wrong with the Android app
+    url: https://github.com/SimoHypers/limusic-android/issues/new/choose
+    about: The Android app is a different repository; report it there.
   - name: Something wrong with the desktop app
     url: https://github.com/SimoHypers/limusic/issues/new/choose
     about: Windows, macOS and Linux bugs go to the desktop repo.
