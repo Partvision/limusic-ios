@@ -214,8 +214,16 @@ C'est plus long qu'un MVP SwiftUI séparé, mais c'est la seule voie qui garde L
 - [x] Deep links `limusic://` : `CFBundleURLTypes` dans l'Info.plist, `onOpenURL` côté SwiftUI,
       `handleOpenUrl` côté Kotlin (retour Discord, partages, invitations de salon).
 - [x] Pré-résolution des deux entrées suivantes de la file pendant la lecture.
+- [x] Reprise en cours de piste : un item qui cale (horloge arrêtée, `waiting`) ou meurt
+      (`AVPlayerItemFailedToPlayToEndTime`) est rechargé à la même seconde avec une URL
+      fraîchement signée, trois essais, puis l'erreur est remontée pour que la file avance.
+- [x] Journal de diagnostic : chaque changement d'état du lecteur (position, durée, raison),
+      les interruptions audio, les changements de route et les passages en arrière-plan ou
+      sous pression mémoire laissent une ligne dans `app.log`.
+- [x] « Signaler un bug » et « Suggérer une idée » ouvrent les formulaires de ce dépôt ; les
+      résumés des pages Réglages ne citent plus les fonctions masquées sur iOS.
 - [ ] Crossfade/égaliseur (AVAudioEngine), PIP, Chromecast, QR caméra réels.
-- [ ] Critère de sortie : l'app se lance sur l'iPhone et lit un morceau.
+- [x] Critère de sortie : l'app se lance sur l'iPhone et lit un morceau.
 
 ### Phase 3 — Le reste
 - [ ] Téléchargements hors ligne, sauvegarde/restauration, partage d'images.

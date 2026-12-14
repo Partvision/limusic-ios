@@ -24,7 +24,7 @@ Android app's, the Android-only layers were replaced with iOS equivalents.
 
 ---
 
-> **Status: v0.1, early preview.** The app runs, signs in to YouTube Music, browses, searches,
+> **Status: v0.1.1, early preview.** The app runs, signs in to YouTube Music, browses, searches,
 > plays audio in the background and drives the lock screen, Control Center and headset buttons.
 > Several Android features are stubbed out on purpose (see the table below); this is a real port,
 > not a mock-up, but treat it as a daily driver you can lose on a bad day.
@@ -97,7 +97,7 @@ IPA) and a little slower; a stripped Release build is the first item of v0.2 on 
 
 ## Roadmap
 
-**v0.1 — first public preview** *(this release)*
+**v0.1 — first public preview**
 - [x] Shared Kotlin core compiled for iOS (Room, Ktor/Darwin, QuickJS signature solver)
 - [x] Compose Multiplatform UI with iOS `actual`s for platform services
 - [x] AVPlayer backend with YouTube stream resolution, AAC/MP4 renditions and seek handling
@@ -108,6 +108,16 @@ IPA) and a little slower; a stripped Release build is the first item of v0.2 on 
 - [x] `limusic://` deep links (Discord sign-in redirect, shared tracks, room invites, shortcuts)
 - [x] The next two queue entries resolved while the current song plays, so skipping does not wait
       on YouTube's API
+
+**v0.1.1 — playback that survives a dropped stream**
+- [x] A track that stalls or dies mid-play is reloaded at the same second from a freshly signed
+      URL, up to three times, instead of stopping without a word
+- [x] The app log now says why playback stopped: every time-control change with its position,
+      AVFoundation's failed-to-play-to-end notification, audio interruptions, route changes, and
+      background/memory-warning breadcrumbs
+- [x] **Report a bug** and **Suggest a feature** open this repository's forms, not the Android one
+- [x] Playback and Data summaries no longer advertise the equalizer, crossfade, downloads or
+      backup rows this build hides
 
 **v0.2 — polish and the missing conveniences**
 - [ ] Release-mode build with symbol stripping (today's IPA is a Debug framework: bigger and
