@@ -49,7 +49,8 @@ targets:
           # the CI runner's heap, so release builds skip it (see composeApp/build.gradle.kts).
           EXTRA_ARGS=""
           if [ "$CONFIGURATION" = "Release" ]; then EXTRA_ARGS="-Plimusic.leanReleaseLink=true"; fi
-          ./gradlew --no-daemon -Dorg.gradle.jvmargs="-Xmx6g -XX:+UseParallelGC -Dfile.encoding=UTF-8" $EXTRA_ARGS :composeApp:embedAndSignAppleFrameworkForXcode
+          JVM_ARGS="${LIMUSIC_GRADLE_JVM_ARGS:--Xmx6g -XX:+UseParallelGC -Dfile.encoding=UTF-8}"
+          ./gradlew --no-daemon -Dorg.gradle.jvmargs="$JVM_ARGS" $EXTRA_ARGS :composeApp:embedAndSignAppleFrameworkForXcode
         basedOnDependencyAnalysis: false
 schemes:
   Limusic:
