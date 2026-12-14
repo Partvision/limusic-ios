@@ -16,6 +16,7 @@ import com.simohypers.limusic.expect.documentsSubdirectory
 import com.simohypers.limusic.lastfm.configLastfm
 import com.simohypers.limusic.logger.Logger
 import com.simohypers.limusic.network.platformHttpClient
+import com.simohypers.limusic.nowplaying.NowPlayingBridge
 import kotlinx.cinterop.ExperimentalForeignApi
 import okio.FileSystem
 import okio.Path.Companion.toPath
@@ -86,6 +87,12 @@ private fun startLimusic(): Throwable? =
         mark("image loader")
         // Same role as LimusicApplication's ImageLoader factory: one disk cache for every cover.
         SingletonImageLoader.setSafe { context -> imageLoader(context) }
+
+        mark("now playing")
+        // Android gets the lock screen from Media3's MediaSession; iOS has to be fed by hand.
+        // Failure here must not take the app down, so it is logged and skipped.
+        runCatching { NowPlayingBridge.start() }
+            .onFailure { Logger.e(TAG, "now-playing bridge failed: ${it.message}", it) }
 
         mark("startup done")
         null

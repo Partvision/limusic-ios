@@ -20,6 +20,8 @@ import java.security.MessageDigest
 
 actual fun preferredAbi(): String = Build.SUPPORTED_ABIS.firstOrNull().orEmpty()
 
+actual fun selfUpdatesSupported(): Boolean = true
+
 actual suspend fun downloadAndInstallApk(
     url: String,
     sha256: String,
