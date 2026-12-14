@@ -1,6 +1,7 @@
 package com.simohypers.limusic.data.mediaservice
 
 import com.simohypers.limusic.common.MERGING_DATA_TYPE
+import com.simohypers.limusic.domain.data.entities.NewFormatEntity
 import com.simohypers.limusic.domain.data.player.GenericCastState
 import com.simohypers.limusic.domain.data.player.GenericMediaItem
 import com.simohypers.limusic.domain.data.player.GenericPlaybackParameters
@@ -107,6 +108,27 @@ private const val MAX_STALL_RECOVERIES = 3
 private const val STALL_MIN_REMAINING_MS = 2_000L
 
 /**
+ * How far the item's declared duration may exceed the catalog length before the catalog wins.
+ *
+ * AVFoundation reads some googlevideo AAC files as twice their real length: on 0.1.1 a 3:44 song
+ * reported 7:28, kept `playing` with no sound past 3:44, and the seek bar put "half" at the end
+ * of the audio. The track's own length (YouTube's `lengthSeconds`, stored with the format row) is
+ * the authoritative one; the item's value is only kept when the two roughly agree.
+ */
+private const val DURATION_SLACK_MS = 3_000L
+
+/**
+ * A playable URL and the length the catalog gives for it (0 when unknown).
+ *
+ * The length travels with the URL because it is known at resolution time — the format row stores
+ * YouTube's `lengthSeconds` — and [AvPlayerMediaPlayer.tick] needs it to sanity-check the item.
+ */
+private data class ResolvedStream(
+    val url: String,
+    val durationMs: Long,
+)
+
+/**
  * AVPlayer backend for [MediaPlayerInterface].
  *
  * The queue, the shuffle order and the repeat policy are owned by the common playback handler;
@@ -145,6 +167,16 @@ internal class AvPlayerMediaPlayer(
     private var lastLoading = false
     private var lastBufferedPosition = 0L
     private var lastDuration = 0L
+
+    /** The catalog length of the current track, or 0 when it is unknown. */
+    private var expectedDurationMs = 0L
+
+    /** Guards [onEnded] against firing twice on the same item. */
+    private var endHandled = false
+
+    /** Whether the duration mismatch has been logged for the current item. */
+    private var durationMismatchLogged = false
+
     private var stopped = false
     private var reportedFailure = false
 
@@ -198,6 +230,7 @@ internal class AvPlayerMediaPlayer(
         stopped = false
         recoveryAttempts = 0
         stallReported = false
+        endHandled = false
         progressPositionMs = currentPosition
         progressMark = TimeSource.Monotonic.markNow()
         healthyMark = null
@@ -231,19 +264,22 @@ internal class AvPlayerMediaPlayer(
 
     override fun seekTo(positionMs: Long) {
         // A seek is deliberate progress, not a stall: restart the watchdog window from here.
-        progressPositionMs = positionMs
+        // Never land past the catalog end, even if the caller used the item's inflated length.
+        val target = if (expectedDurationMs > 0L) positionMs.coerceIn(0L, expectedDurationMs) else positionMs
+        progressPositionMs = target
         progressMark = TimeSource.Monotonic.markNow()
         stallReported = false
+        endHandled = false
         healthyMark = null
         if (playerItem == null) {
             // Still resolving: remember it, playResolved starts there.
-            pendingPositionMs = positionMs
-            lastKnownPositionMs = positionMs
-            notifySeeked(positionMs)
+            pendingPositionMs = target
+            lastKnownPositionMs = target
+            notifySeeked(target)
             return
         }
         player.seekToTime(
-            CMTimeMakeWithSeconds(positionMs / 1000.0, 600),
+            CMTimeMakeWithSeconds(target / 1000.0, 600),
             toleranceBefore = CMTimeMakeWithSeconds(0.0, 600),
             toleranceAfter = CMTimeMakeWithSeconds(0.0, 600),
         )
@@ -409,7 +445,10 @@ internal class AvPlayerMediaPlayer(
     override val currentPosition: Long
         get() {
             val seconds = CMTimeGetSeconds(player.currentTime())
-            return if (seconds.isFinite() && seconds >= 0.0) (seconds * 1000).roundToLong() else 0L
+            val position = if (seconds.isFinite() && seconds >= 0.0) (seconds * 1000).roundToLong() else 0L
+            // Past the real end the clock of a mis-declared item keeps running; never report a
+            // position the track cannot have.
+            return if (expectedDurationMs > 0L) position.coerceAtMost(expectedDurationMs) else position
         }
 
     override val duration: Long
@@ -534,6 +573,10 @@ internal class AvPlayerMediaPlayer(
         reportedFailure = false
         recoveryAttempts = 0
         stallReported = false
+        endHandled = false
+        expectedDurationMs = 0L
+        durationMismatchLogged = false
+        lastDuration = 0L
         progressPositionMs = positionMs
         progressMark = TimeSource.Monotonic.markNow()
         healthyMark = null
@@ -555,7 +598,7 @@ internal class AvPlayerMediaPlayer(
         // trip (AVPlayer cannot read youtube.com itself), so it happens off this call.
         resolveJob =
             scope.launch {
-                val url =
+                val resolved =
                     try {
                         resolveUri(item)
                     } catch (c: CancellationException) {
@@ -564,10 +607,10 @@ internal class AvPlayerMediaPlayer(
                         Logger.e("AvPlayer", "resolve failed for ${item.mediaId}: ${t.message}")
                         null
                     }
-                if (url == null) {
+                if (resolved == null) {
                     failLoad(item, "Aucun flux lisible pour ${item.mediaId}")
                 } else {
-                    playResolved(newIndex, item, url)
+                    playResolved(newIndex, item, resolved)
                 }
             }
 
@@ -608,9 +651,11 @@ internal class AvPlayerMediaPlayer(
      * sandbox paths for files, or already-resolved http(s)/HLS URLs. Only the first kind needs a
      * lookup: the format row is reused until it expires, then YouTube is asked again.
      */
-    private suspend fun resolveUri(item: GenericMediaItem): String? {
+    private suspend fun resolveUri(item: GenericMediaItem): ResolvedStream? {
         val raw = item.uri?.takeIf { it.isNotBlank() } ?: item.mediaId
-        if (raw.startsWith("http://") || raw.startsWith("https://") || raw.startsWith("file://")) return raw
+        if (raw.startsWith("http://") || raw.startsWith("https://") || raw.startsWith("file://")) {
+            return ResolvedStream(raw, 0L)
+        }
 
         val isVideo = raw.startsWith(MERGING_DATA_TYPE.VIDEO)
         val videoId = raw.removePrefix(MERGING_DATA_TYPE.VIDEO)
@@ -619,7 +664,7 @@ internal class AvPlayerMediaPlayer(
         val cachedUrl = if (isVideo) cached?.videoUrl else cached?.audioUrl
         if (cached != null && cachedUrl != null && cached.expiredTime > now()) {
             Logger.d("AvPlayer", "cached stream for $videoId (itag ${cached.itag})")
-            return cachedUrl
+            return ResolvedStream(cachedUrl, cached.durationMs())
         }
 
         val fresh =
@@ -627,8 +672,26 @@ internal class AvPlayerMediaPlayer(
                 .getStream(dataStoreManager, videoId, isDownloading = false, isVideo = isVideo)
                 .filterNotNull()
                 .lastOrNull()
-        if (fresh == null) Logger.e("AvPlayer", "no stream URL for $videoId")
-        return fresh?.let(::withoutRange)
+        if (fresh == null) {
+            Logger.e("AvPlayer", "no stream URL for $videoId")
+            return null
+        }
+        // getStream writes the format row (length included) before it emits the URL, so a fresh
+        // row holds the catalog length for the stream we just got. A live stream writes none, and
+        // a row left by an earlier play is expired: neither may cap anything.
+        val row = streamRepository.getNewFormat(cacheKey).firstOrNull()?.takeIf { it.expiredTime > now() }
+        return ResolvedStream(withoutRange(fresh), row?.durationMs() ?: 0L)
+    }
+
+    /** The catalog length of a format row, in milliseconds, or 0 when YouTube did not give one. */
+    private fun NewFormatEntity.durationMs(): Long {
+        val seconds = lengthSeconds ?: 0
+        if (seconds > 0) return seconds * 1000L
+        // No length in the response: bytes over average bitrate is the same track to within a
+        // percent, which is all the sanity check above needs.
+        val bytes = contentLength ?: 0L
+        val bitsPerSecond = bitrate ?: 0
+        return if (bytes > 0L && bitsPerSecond > 0) bytes * 8000L / bitsPerSecond else 0L
     }
 
     /**
@@ -652,15 +715,20 @@ internal class AvPlayerMediaPlayer(
     private fun playResolved(
         targetIndex: Int,
         item: GenericMediaItem,
-        url: String,
+        stream: ResolvedStream,
     ) {
         if (stopped || index != targetIndex || items.getOrNull(targetIndex)?.mediaId != item.mediaId) return
+        val url = stream.url
         val nsUrl =
             if (url.startsWith("http://") || url.startsWith("https://")) {
                 NSURL.URLWithString(url)
             } else {
                 NSURL.fileURLWithPath(url)
             } ?: return
+
+        expectedDurationMs =
+            if (stream.durationMs > 0L) stream.durationMs else expectedDurationMs
+        endHandled = false
 
         detachItemObserver()
         val asset = AVURLAsset(uRL = nsUrl, options = null)
@@ -676,13 +744,26 @@ internal class AvPlayerMediaPlayer(
         healthyMark = null
         reportedFailure = false
 
-        if (pendingPositionMs > 0L) {
+        // A position saved while the item declared twice its length can sit past the real end.
+        // Clamp it to the catalog length, and restart at 0 when it lands in the last seconds.
+        val startMs =
+            if (expectedDurationMs > 0L && pendingPositionMs >= expectedDurationMs - 2_000L) {
+                if (pendingPositionMs > 2_000L) 0L else pendingPositionMs
+            } else {
+                pendingPositionMs
+            }
+        if (startMs != pendingPositionMs) {
+            Logger.i("AvPlayer", "resume at ${pendingPositionMs}ms is past ${expectedDurationMs}ms, starting at ${startMs}ms")
+            pendingPositionMs = startMs
+            lastKnownPositionMs = startMs
+        }
+        if (startMs > 0L) {
             player.seekToTime(
-                CMTimeMakeWithSeconds(pendingPositionMs / 1000.0, 600),
+                CMTimeMakeWithSeconds(startMs / 1000.0, 600),
                 toleranceBefore = CMTimeMakeWithSeconds(0.0, 600),
                 toleranceAfter = CMTimeMakeWithSeconds(0.0, 600),
             )
-            lastKnownPositionMs = pendingPositionMs
+            lastKnownPositionMs = startMs
         }
         if (_playWhenReady) {
             player.play()
@@ -770,6 +851,11 @@ internal class AvPlayerMediaPlayer(
         Logger.i("AvPlayer", "ended at ${currentPosition}ms of ${lastDuration}ms")
         if (repeatMode == PlayerConstants.REPEAT_MODE_ONE) {
             player.seekToTime(CMTimeMakeWithSeconds(0.0, 600))
+            // A fresh pass deserves its own end detection.
+            endHandled = false
+            progressPositionMs = 0L
+            progressMark = TimeSource.Monotonic.markNow()
+            lastKnownPositionMs = 0L
             if (_playWhenReady) player.play()
             return
         }
@@ -809,7 +895,17 @@ internal class AvPlayerMediaPlayer(
             return
         }
         val seconds = CMTimeGetSeconds(item.duration)
-        lastDuration = if (seconds.isFinite() && seconds > 0.0) (seconds * 1000).roundToLong() else 0L
+        val itemDurationMs = if (seconds.isFinite() && seconds > 0.0) (seconds * 1000).roundToLong() else 0L
+        // See [DURATION_SLACK_MS]: AVFoundation can read a googlevideo AAC as twice its length.
+        val capped = expectedDurationMs > 0L && itemDurationMs > expectedDurationMs + DURATION_SLACK_MS
+        lastDuration = if (capped) expectedDurationMs else itemDurationMs
+        if (capped && !durationMismatchLogged) {
+            durationMismatchLogged = true
+            Logger.w(
+                "AvPlayer",
+                "item says ${itemDurationMs}ms but the catalog says ${expectedDurationMs}ms, using the catalog",
+            )
+        }
         lastBufferedPosition = bufferedEndMs(item)
 
         val control = player.timeControlStatus
@@ -825,6 +921,25 @@ internal class AvPlayerMediaPlayer(
                 "time control ${timeControlName(control)} at ${position}ms/${lastDuration}ms " +
                     "(playWhenReady=$_playWhenReady, itemStatus=${item.status})",
             )
+        }
+
+        // The item keeps its clock running past the real end of a mis-declared stream, with no
+        // samples left to play: nothing would ever notify the end. Move the queue on at the end
+        // the catalog gives, once the item has clearly outlived it.
+        if (
+            _playWhenReady &&
+            !endHandled &&
+            expectedDurationMs > 0L &&
+            itemDurationMs > expectedDurationMs + DURATION_SLACK_MS &&
+            position >= expectedDurationMs
+        ) {
+            endHandled = true
+            Logger.i(
+                "AvPlayer",
+                "catalog end at ${position}ms of ${expectedDurationMs}ms (item says ${itemDurationMs}ms)",
+            )
+            onEnded()
+            return
         }
 
         // Wall-clock progress, not tick counts: the time observer and the watchdog fire at
@@ -915,7 +1030,7 @@ internal class AvPlayerMediaPlayer(
                     // Invalidate (and await it) before resolving: otherwise the cached row is still
                     // fresh and resolveUri hands back the very URL that just died.
                     formatCacheKey(item)?.let { key -> runCatching { streamRepository.invalidateFormat(key) } }
-                    val url =
+                    val resolved =
                         try {
                             resolveUri(item)
                         } catch (c: CancellationException) {
@@ -924,10 +1039,10 @@ internal class AvPlayerMediaPlayer(
                             Logger.e("AvPlayer", "recovery failed to resolve ${item.mediaId}: ${t.message}")
                             null
                         }
-                    if (url == null) {
+                    if (resolved == null) {
                         failLoad(item, "Aucun flux lisible pour ${item.mediaId}")
                     } else {
-                        playResolved(index, item, url)
+                        playResolved(index, item, resolved)
                     }
                 } finally {
                     val task = backgroundTask

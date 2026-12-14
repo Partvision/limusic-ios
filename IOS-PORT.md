@@ -178,6 +178,20 @@ Deux causes, toutes deux dans la couche iOS :
    en WebM. AVPlayer n'a pas de démultiplexeur WebM. Le résolveur choisit maintenant les renditions
    MP4/AAC (139/140/141) quand `playsWebmOpus` est faux, et garde Opus sur Android.
 
+### Troisième constat : chaque piste faisait le double de sa durée
+
+Sur 0.1.1, une piste de 3:44 s'affichait à 7:28, le son s'arrêtait à la moitié de la barre et
+l'app continuait à « jouer » en silence jusqu'à la fausse fin. Les fichiers ne sont pas en cause :
+`ffprobe` et les atomes `mvhd`/`mdhd`/`tkhd`/`elst`/`sidx` du flux itag 140 donnent tous la bonne
+longueur. Mais AVFoundation lit ces MP4 fragmentés de googlevideo (`ftyp dash`, `sidx` en tête)
+comme deux fois plus longs, et ne notifie jamais la fin réelle.
+
+Le lecteur garde donc la longueur du catalogue (`lengthSeconds` de la ligne de format, à défaut
+`contentLength / bitrate`) dès que l'item annonce plus de 3 s de trop. La position, la barre de
+recherche et la reprise sont plafonnées dessus, et la file avance à la fin réelle au lieu
+d'attendre une notification qui n'arrive pas. Une position de reprise enregistrée sous l'ancienne
+durée (par ex. 232 s pour une piste de 224 s) repart du début.
+
 ## 4. Stratégie retenue : porter le vrai projet, par phases
 
 On garde le code, on ajoute une cible iOS, et on remplace la couche Android par des `actual` iOS.
