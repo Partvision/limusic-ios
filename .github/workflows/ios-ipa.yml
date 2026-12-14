@@ -1,10 +1,18 @@
 name: iOS IPA
 
 # Builds the shared Compose framework, wraps it in the Xcode shell and uploads an unsigned IPA.
-# Sideload it with Sideloadly/AltStore (see IOS-PORT.md §5); iOS installs nothing unsigned.
+# Sideload it with Sideloadly/AltStore (see README); iOS installs nothing unsigned.
 
 on:
   workflow_dispatch:
+    inputs:
+      configuration:
+        description: Xcode configuration to build
+        type: choice
+        options:
+          - Debug
+          - Release
+        default: Debug
 
 permissions:
   contents: read
@@ -17,6 +25,8 @@ jobs:
   ipa:
     runs-on: macos-15
     timeout-minutes: 90
+    env:
+      CONFIGURATION: ${{ inputs.configuration }}
     steps:
       - uses: actions/checkout@v4
 
@@ -45,19 +55,27 @@ jobs:
         working-directory: iosApp
         run: xcodegen generate
 
+      # Release links the whole Compose app in one whole-program pass. On the 7 GB runner that pass
+      # died in `DevirtualizationAnalysis` when the Xcode build phase ran it inside its own
+      # invocation, next to Xcode itself. Doing it first, alone, with the whole machine's memory and
+      # memory-mapped file reads turned off, is what makes it fit; the build phase below then finds
+      # the framework up to date and only copies it into the app.
+      - name: Link the release framework
+        if: inputs.configuration == 'Release'
+        run: |
+          ./gradlew --no-daemon --max-workers=2 \
+            -Dorg.gradle.jvmargs="-Xmx5g -XX:+UseParallelGC -Dfile.encoding=UTF-8" \
+            -Dkotlin.native.binary.disableMmap=true \
+            :composeApp:linkReleaseFrameworkIosArm64
+
       # The Xcode target's build phase runs :composeApp:embedAndSignAppleFrameworkForXcode, which
       # also syncs Compose resources into the app bundle.
-      #
-      # Debug configuration on purpose: the Kotlin/Native release link (full LTO over the whole
-      # Compose app) needs more heap than the 7 GB macOS runner has and dies in
-      # DevirtualizationAnalysis. The debug framework runs the same code; it is only bigger and
-      # slower. Move back to Release on a larger runner or once the link stops OOMing.
       - name: Build the app (unsigned)
         run: |
           xcodebuild \
             -project iosApp/Limusic.xcodeproj \
             -scheme Limusic \
-            -configuration Debug \
+            -configuration "$CONFIGURATION" \
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \
             -derivedDataPath build \
@@ -75,9 +93,10 @@ jobs:
           cp -R "$APP" Payload/
           zip -qry Limusic-unsigned.ipa Payload
           ls -lh Limusic-unsigned.ipa
+          du -sh Payload/Limusic.app
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Limusic-unsigned-ipa
+          name: Limusic-unsigned-ipa-${{ inputs.configuration }}
           path: Limusic-unsigned.ipa
           if-no-files-found: error
