@@ -738,7 +738,10 @@ internal class AvPlayerMediaPlayer(
                 )
                 // The URL may have expired between the format row being written and this play;
                 // mark it stale so the retry resolves a fresh one.
-                if (!tryRecover("item failed")) reportFailure(error)
+                if (!tryRecover("item failed")) {
+                    invalidateCurrentFormat()
+                    reportFailure(error)
+                }
             }
             return
         }
@@ -772,7 +775,17 @@ internal class AvPlayerMediaPlayer(
                 currentPosition < lastDuration - STALL_MIN_REMAINING_MS
         if (stalled) {
             stallTicks++
-            if (stallTicks == STALL_TICKS) tryRecover("stalled")
+            if (stallTicks == STALL_TICKS && resolveJob?.isActive != true) {
+                if (recoveryAttempts < MAX_STALL_RECOVERIES) {
+                    tryRecover("stalled")
+                } else {
+                    // Out of retries and the clock still is not moving: report it so the queue moves on.
+                    stallTicks++
+                    Logger.e("AvPlayer", "still stalled at ${currentPosition}ms after $recoveryAttempts retries")
+                    invalidateCurrentFormat()
+                    reportFailure(null)
+                }
+            }
         } else {
             stallTicks = 0
             playingTicks = if (playing) playingTicks + 1 else 0
@@ -812,9 +825,11 @@ internal class AvPlayerMediaPlayer(
             "AvPlayer",
             "$reason at ${at}ms/${lastDuration}ms, reloading ${item.mediaId} (attempt $recoveryAttempts)",
         )
-        invalidateCurrentFormat()
         resolveJob =
             scope.launch {
+                // Invalidate (and await it) before resolving: otherwise the cached row is still
+                // fresh and resolveUri hands back the very URL that just died.
+                formatCacheKey(item)?.let { key -> runCatching { streamRepository.invalidateFormat(key) } }
                 val url =
                     try {
                         resolveUri(item)
@@ -825,6 +840,8 @@ internal class AvPlayerMediaPlayer(
                         null
                     }
                 if (url == null) {
+                    // Next tick starts a fresh six-second window; the attempts counter still caps it.
+                    stallTicks = 0
                     failLoad(item, "Aucun flux lisible pour ${item.mediaId}")
                 } else {
                     playResolved(index, item, url)
@@ -854,6 +871,7 @@ internal class AvPlayerMediaPlayer(
         if (tryRecover("failed to play to end")) return
         if (stopped || !_playWhenReady) return
         Logger.e("AvPlayer", "gave up after $recoveryAttempts retries for ${currentMediaItem?.mediaId}")
+        invalidateCurrentFormat()
         reportFailure(null)
     }
 
