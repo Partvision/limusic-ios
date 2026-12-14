@@ -244,9 +244,12 @@ Lancer « iOS IPA » depuis l'onglet Actions, puis télécharger l'artefact
 > **Pourquoi Debug et pas Release ?** Le link release de Kotlin/Native (LTO complet sur toute
 > l'app Compose) dépasse le tas de 4 Go et meurt en `OutOfMemoryError` dans
 > `DevirtualizationAnalysis` sur un runner macOS 7 Go. Le workflow accepte maintenant une entrée
-> `Release` : il linke d'abord le framework seul, avec 5 Go de tas et sans Xcode en parallèle,
-> puis laisse la phase Xcode copier le framework déjà construit. Si ce link tient, la release
-> `v0.1.0` est le même build, strippé.
+> `Release` : il linke d'abord le framework seul, avec 5 Go de tas, puis laisse la phase Xcode
+> copier le framework déjà construit. Deux essais ont échoué : `OutOfMemoryError` dans
+> `DevirtualizationAnalysis` à 5 Go, puis `GC overhead limit exceeded` après avoir désactivé
+> cette phase (`-Xdisable-phases=DevirtualizationAnalysis`). Le reste du link release dépasse
+> donc aussi les 7 Go du runner. La `v0.1.0` est publiée en Debug, avec la limite documentée ;
+> le Release demandera un runner plus large (`macos-15-large`) ou un découpage du link.
 
 Puis, sur ton PC (Windows ou Mac) ou depuis l'iPhone :
 

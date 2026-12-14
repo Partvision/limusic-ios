@@ -88,6 +88,10 @@ re-sideload to renew. A paid Apple Developer account ($99/year) gives a year and
 Requires **iOS 16.0 or newer**, arm64. The app keeps its database and logs in its own Documents
 folder, which is visible in the Files app (`Limusic/logs` holds the app log and the boot trace).
 
+The v0.1 IPA is built with the **Debug** framework: the Kotlin/Native whole-program link for a
+Release build still overflows the CI runner's memory. It is the same code, only bigger (~43 MB
+IPA) and a little slower; a stripped Release build is the first item of v0.2 on the roadmap.
+
 ---
 
 ## Roadmap
