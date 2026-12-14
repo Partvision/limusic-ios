@@ -12,11 +12,14 @@ import com.eygraber.uri.Uri
 import com.simohypers.limusic.common.AppIdentity
 import com.simohypers.limusic.data.di.loader.loadAllModules
 import com.simohypers.limusic.di.viewModelModule
+import com.simohypers.limusic.diagnostics.flushCrashReport
+import com.simohypers.limusic.diagnostics.installCrashReporter
 import com.simohypers.limusic.domain.data.model.intent.GenericIntent
 import com.simohypers.limusic.expect.cachesSubdirectory
 import com.simohypers.limusic.expect.documentsSubdirectory
 import com.simohypers.limusic.lastfm.configLastfm
 import com.simohypers.limusic.logger.Logger
+import com.simohypers.limusic.logger.iosOsLogWriter
 import com.simohypers.limusic.network.platformHttpClient
 import com.simohypers.limusic.nowplaying.NowPlayingBridge
 import com.simohypers.limusic.utils.appVersionName
@@ -50,6 +53,7 @@ import platform.UIKit.UIViewController
 fun MainViewController(): UIViewController {
     if (!booted) {
         booted = true
+        installCrashReporter(documentsSubdirectory("logs"))
         bootFailure = startLimusic()
     }
     val failure = bootFailure
@@ -90,7 +94,9 @@ private fun deliverPendingUrl() {
 private fun startLimusic(): Throwable? =
     try {
         mark("log file")
+        Logger.setBaseLogWriters(iosOsLogWriter())
         Logger.enableFileLogging(documentsSubdirectory("logs"))
+        flushCrashReport()
         val version = appVersionName()
         val system = UIDevice.currentDevice.systemVersion
         Logger.i("App", "started $version on iOS $system")

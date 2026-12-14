@@ -1,5 +1,6 @@
 package com.simohypers.limusic.logger
 
+import co.touchlab.kermit.LogWriter
 import co.touchlab.kermit.Logger
 import co.touchlab.kermit.Message
 import co.touchlab.kermit.MessageStringFormatter
@@ -26,6 +27,16 @@ object Logger {
     /** The folder [enableFileLogging] writes to; null while the log only reaches Logcat/console. */
     var logDirectory: String? = null
         private set
+
+    /**
+     * Replaces the writers that receive every call, before [enableFileLogging] adds the file ones.
+     *
+     * Android keeps Kermit's Logcat writer. iOS uses this to swap the emoji-formatted default for
+     * the subsystem/categories Console.app groups ([iosOsLogWriter]).
+     */
+    fun setBaseLogWriters(vararg writers: LogWriter) {
+        logger.setLogWriters(*writers)
+    }
 
     /**
      * Mirrors the log onto disk under [directory]: Info and above into [APP_LOG], Error alone into

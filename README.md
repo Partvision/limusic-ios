@@ -132,7 +132,7 @@ still being solved; the app code is the same.
 **v0.2 — polish and the missing conveniences**
 - [ ] Download tracks for offline playback, using the same cache the queue already uses
 - [x] A smoke test in CI that launches the app in the Simulator and checks it composed
-- [ ] `OSLog` diagnostics and crash reports
+- [x] `OSLog` diagnostics and crash reports
 
 **v0.3 — native features**
 - [ ] Equalizer, crossfade and loudness normalization through `AVAudioEngine`
@@ -236,9 +236,24 @@ If the app fails to launch, open **Files → On My iPhone → Limusic → logs**
 - `boot.log` — one line per startup step, written synchronously, so a crash still names the last
   step it reached
 - `app.log` — the normal log (player errors, stream resolution, network failures)
+- `crash.log` — the last uncaught Kotlin or Objective-C exception; it is folded into `app.log` at
+  the next launch, then removed
 
-Attach both to a bug report. The app also copies a ready-made report to the clipboard from
+Attach them to a bug report. The app also copies a ready-made report to the clipboard from
 **Settings → About → Report a bug**.
+
+The same lines also go to Apple's unified log, under the `com.simohypers.limusic` subsystem and
+one category per area (`boot`, `player`, `network`, `ui`). On a Mac, connect the iPhone and run:
+
+```bash
+log stream --predicate 'subsystem == "com.simohypers.limusic"' --level debug
+```
+
+Or open **Console.app**, select the phone, and filter on that subsystem. Signed URLs, cookies and
+tokens are stripped from these public entries; `app.log` keeps them and is the one to attach. On
+Windows or Linux, `idevicesyslog` from libimobiledevice reads the same stream. Signal-level crashes
+(segfault, watchdog kill, out of memory) do not run the exception hooks: `boot.log` is the trail
+there.
 
 ---
 
