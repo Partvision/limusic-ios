@@ -1,28 +1,25 @@
-name: PR gate
+name: PR checklist
 
-# Closes outside PRs that skip the rules in CONTRIBUTING.md, so review time goes to PRs that were
-# agreed first. Runs once, when a PR is opened: a maintainer reopening a closed PR is the override.
-#
-# WHY pull_request_target: a fork's PR gets a read-only token under pull_request, and closing needs
-# write. This job never checks out or runs the PR's code, it only reads the PR and its linked issues
-# through the API, which is what makes pull_request_target safe here. Keep it that way.
-#
-# Note: pull_request_target runs the workflow file from the PR's base branch, so a PR opened against
-# master is gated by master's copy of this file.
+# Advisory checks for outside PRs: does the description link an agreed issue, and does the author
+# already have two PRs open? It never fails the build, never checks out PR code and needs no write
+# permission, so it runs safely under `pull_request` for forks. GitHub's default policy on public
+# repositories blocks `pull_request_target` unless an explicit Actions policy allows it, and this
+# checklist does not need that exception.
 
 on:
-  pull_request_target:
-    types: [opened]
+  pull_request:
+    types: [opened, edited, reopened]
 
 permissions:
-  pull-requests: write
+  contents: read
   issues: read
+  pull-requests: read
 
 jobs:
-  gate:
+  checklist:
     if: >-
+      github.event.pull_request.user.type != 'Bot' &&
       !contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)
-      && github.event.pull_request.user.type != 'Bot'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/github-script@v7
@@ -30,44 +27,60 @@ jobs:
           script: |
             const MAX_OPEN = 2;      // open PRs one person may have at a time
             const MAX_LINES = 400;   // above this, the issue must be `accepted`, a priority is not enough
+            const CONTRIBUTING = 'https://github.com/exlgame/limusic-ios/blob/main/CONTRIBUTING.md';
             const pr = context.payload.pull_request;
             const { owner, repo } = context.repo;
             const author = pr.user.login;
 
-            // Not the search API: its index lags, and would miss PRs opened seconds apart.
-            const all = await github.paginate(github.rest.pulls.list, { owner, repo, state: 'open', per_page: 100 });
-            const others = all.filter(p => p.user.login === author && p.number !== pr.number).length;
+            const labelNames = (list) => (list || []).map(l => typeof l === 'string' ? l : l.name);
 
             // Issues named in the description, as #123 or a full issue URL.
-            const body = pr.body || '';
             const nums = new Set();
-            for (const m of body.matchAll(/(?:#|\/issues\/)(\d+)/g)) nums.add(Number(m[1]));
+            for (const m of (pr.body || '').matchAll(/(?:#|\/issues\/)(\d+)/g)) nums.add(Number(m[1]));
             let accepted = false, triaged = false;
             for (const n of [...nums].slice(0, 10)) {
               try {
                 const { data } = await github.rest.issues.get({ owner, repo, issue_number: n });
                 if (data.pull_request) continue;
-                const labels = data.labels.map(l => typeof l === 'string' ? l : l.name);
-                if (labels.includes('accepted')) accepted = true;
-                if (labels.some(l => /^p[0-2]$/.test(l))) triaged = true;
+                const issueLabels = labelNames(data.labels);
+                if (issueLabels.includes('accepted')) accepted = true;
+                if (issueLabels.some(l => /^p[0-2]$/.test(l))) triaged = true;
               } catch { /* not an issue in this repo */ }
             }
-            const lines = pr.additions + pr.deletions;
+            const hasIssue = accepted || triaged;
+            const lines = (pr.additions || 0) + (pr.deletions || 0);
 
-            let reason = null;
-            if (others >= MAX_OPEN) {
-              reason = `you already have ${others} other PRs open here. Please wait until those are reviewed before opening another one.`;
-            } else if (!accepted && !triaged) {
-              reason = "it doesn't link an issue we've agreed on.";
-            } else if (!accepted && lines > MAX_LINES) {
-              reason = `it changes ${lines} lines. A change this size needs its issue labelled \`accepted\` first, so we can agree on the scope before you build it.`;
+            const notes = [];
+            if (!hasIssue) {
+              notes.push(
+                `This PR does not link an issue yet. Open one (bug form or feature request) and add ` +
+                  `\`Closes #123\` to the description. A small fix can also reference a bug with a ` +
+                  `priority (\`p0\`, \`p1\` or \`p2\`); a change over ${MAX_LINES} lines needs \`accepted\`. ` +
+                  `Rules: ${CONTRIBUTING}`,
+              );
+            } else if (lines > MAX_LINES && !accepted) {
+              notes.push(
+                `This PR changes ${lines} lines. A change this size needs its issue labelled ` +
+                  `\`accepted\` first, so the scope is agreed before review. Rules: ${CONTRIBUTING}`,
+              );
             }
-            if (!reason) return;
 
-            const msg = [
-              `Thanks for the PR. It was closed automatically because ${reason}`,
-              "Limusic gets more PRs than I can review, so a change needs an issue I've agreed to first: one labelled `accepted`, or a bug I've given a priority (`p0`, `p1` or `p2`). Link it in the description, for example `Closes #123`, and open a new PR. The full rules are in [CONTRIBUTING.md](https://github.com/SimoHypers/limusic-android/blob/dev/CONTRIBUTING.md).",
-              "Thanks for understanding.",
-            ].join('\n\n');
-            await github.rest.issues.createComment({ owner, repo, issue_number: pr.number, body: msg });
-            await github.rest.pulls.update({ owner, repo, pull_number: pr.number, state: 'closed' });
+            const all = await github.paginate(github.rest.pulls.list, { owner, repo, state: 'open', per_page: 100 });
+            const others = all.filter(p => p.user.login === author && p.number !== pr.number).length;
+            if (others >= MAX_OPEN) {
+              notes.push(
+                `You already have ${others} other PRs open here. Please wait until one is reviewed ` +
+                  `before opening another one; a maintainer may close this PR. Rules: ${CONTRIBUTING}`,
+              );
+            }
+
+            for (const note of notes) core.warning(note, { title: 'PR checklist' });
+            if (notes.length > 0) {
+              await core.summary
+                .addHeading('PR checklist', 3)
+                .addRaw('This check never fails the build. A maintainer reads it before review.')
+                .addList(notes)
+                .write();
+            } else {
+              core.notice('PR checklist: linked issue and open-PR limit look fine.');
+            }

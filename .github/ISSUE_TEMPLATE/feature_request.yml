@@ -1,5 +1,5 @@
 name: An idea or a missing feature
-description: Suggest something the iOS app should do. Not a bug: use the other form for that.
+description: "Suggest something the iOS app should do. Not a bug: use the other form for that."
 labels: [enhancement]
 body:
   - type: textarea

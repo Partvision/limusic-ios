@@ -20,11 +20,11 @@ Ce dossier contient le code de [limusic-android](https://github.com/SimoHypers/l
 | `composeApp` en `commonMain` + 75 `actual` iOS | fait, compile |
 | Coquille `iosApp/` (XcodeGen) qui héberge `ComposeUIViewController` | faite |
 | Icône iOS 1024 px depuis `app_icon.png` | faite |
-| Workflow `ios-ipa` (framework + `xcodebuild` + zip `Payload`) | vert : IPA `arm64` de 43 Mo |
+| Workflow `ios-ipa` (framework + `xcodebuild` + zip `Payload`) | vert : IPA `arm64` de 31 Mo (Release) |
 | IPA non signée à sideloader | produite par la CI (`dist/Limusic-unsigned.ipa`) |
 | Écran verrouillé : `MPNowPlayingInfoCenter`, `MPRemoteCommandCenter`, interruptions, route | fait, validé sur l'iPhone |
-| Updater, `AppVisible` et polling | corrigés (l'updater ne parle plus à GitHub sur iOS) |
-| Version publiée | `v0.1.0` (GitHub Releases) |
+| Updater, `AppVisible` et polling | iOS lit les releases de ce dépôt, propose la nouvelle et ouvre la page de l'IPA (v0.1.2) |
+| Version publiée | `v0.1.1` (GitHub Releases, build Release) |
 | Cohérence iOS : version lue depuis l'Info.plist, notes de version du dépôt iOS, capacités | fait |
 | Deep links `limusic://` (`CFBundleURLTypes` + `onOpenURL`) | fait |
 | Pré-résolution des deux pistes suivantes | fait |
@@ -117,6 +117,9 @@ déjà présent dans le catalogue). L'UI et la logique métier sont donc *pensé
 ### CI
 - `.github/workflows/ios-foundation.yml` : compile les quatre modules pour `iosArm64` et
   `iosSimulatorArm64` sur un runner macOS 15. Déclenchement manuel (`workflow_dispatch`).
+- `.github/workflows/ios-smoke.yml` : build Debug pour le simulateur, lancement réel, contrôle de
+  `startup done` et `first composition`, journaux en artefact. Manuel, ou sur une PR étiquetée
+  `ci:smoke` pour permettre à un contributeur sans Mac de tester sa branche.
 
 ---
 
@@ -222,6 +225,9 @@ C'est plus long qu'un MVP SwiftUI séparé, mais c'est la seule voie qui garde L
       sous pression mémoire laissent une ligne dans `app.log`.
 - [x] « Signaler un bug » et « Suggérer une idée » ouvrent les formulaires de ce dépôt ; les
       résumés des pages Réglages ne citent plus les fonctions masquées sur iOS.
+- [x] Mise à jour : l'app compare sa version aux releases de ce dépôt, propose la nouvelle au
+      lancement et ouvre la page GitHub de l'IPA (iOS ne peut pas installer un binaire elle-même).
+      « Vérifier les mises à jour » et « Bandeau de mise à jour » sont de nouveau visibles sur iOS.
 - [ ] Crossfade/égaliseur (AVAudioEngine), PIP, Chromecast, QR caméra réels.
 - [x] Critère de sortie : l'app se lance sur l'iPhone et lit un morceau.
 
@@ -252,17 +258,19 @@ zip -r Limusic-unsigned.ipa Payload
 ```
 
 Lancer « iOS IPA » depuis l'onglet Actions, puis télécharger l'artefact
-`Limusic-unsigned-ipa` (~43 Mo).
+`Limusic-unsigned-ipa-Release` (~31 Mo) ou `Limusic-unsigned-ipa-Debug` selon la configuration.
 
-> **Pourquoi Debug et pas Release ?** Le link release de Kotlin/Native (LTO complet sur toute
-> l'app Compose) dépasse le tas de 4 Go et meurt en `OutOfMemoryError` dans
-> `DevirtualizationAnalysis` sur un runner macOS 7 Go. Le workflow accepte maintenant une entrée
-> `Release` : il linke d'abord le framework seul, avec 5 Go de tas, puis laisse la phase Xcode
-> copier le framework déjà construit. Deux essais ont échoué : `OutOfMemoryError` dans
-> `DevirtualizationAnalysis` à 5 Go, puis `GC overhead limit exceeded` après avoir désactivé
-> cette phase (`-Xdisable-phases=DevirtualizationAnalysis`). Le reste du link release dépasse
-> donc aussi les 7 Go du runner. La `v0.1.0` est publiée en Debug, avec la limite documentée ;
-> le Release demandera un runner plus large (`macos-15-large`) ou un découpage du link.
+> **Pourquoi la v0.1.0 était en Debug, et la v0.1.1 en Release ?** Le link release de
+> Kotlin/Native (LTO complet sur toute l'app Compose) était le vrai obstacle mémoire : 4 Go puis
+> 5 Go de tas mouraient dans `DevirtualizationAnalysis`, 8 Go dans
+> `RemoveRedundantCallsToStaticInitializersPhase` (cette phase déplie un call graph sur
+> `Int.MAX_VALUE` de sites). La combinaison retenue - runner Intel 14 Go, tas de 10 Go, phases
+> `DevirtualizationAnalysis` et `RemoveRedundantCallsToStaticInitializersPhase` désactivées
+> (`-Plimusic.leanReleaseLink=true`) - linke l'app en ~80 minutes. Le premier passage complet a
+> été coupé par le timeout du job (90 min) quelques secondes après la fin du link ; il est passé
+> à 150 minutes. Le link se fait d'abord seul, puis la phase Xcode
+> `embedAndSignAppleFrameworkForXcode` retrouve le framework à jour et ne fait que le copier.
+> Debug reste disponible pour le développement local (link court, binaire plus gros).
 
 Puis, sur ton PC (Windows ou Mac) ou depuis l'iPhone :
 

@@ -89,9 +89,10 @@ re-sideload to renew. A paid Apple Developer account ($99/year) gives a year and
 Requires **iOS 16.0 or newer**, arm64. The app keeps its database and logs in its own Documents
 folder, which is visible in the Files app (`Limusic/logs` holds the app log and the boot trace).
 
-The v0.1 IPA is built with the **Debug** framework: the Kotlin/Native whole-program link for a
-Release build still overflows the CI runner's memory. It is the same code, only bigger (~43 MB
-IPA) and a little slower; a stripped Release build is the first item of v0.2 on the roadmap.
+Since **v0.1.1** the IPA is a **Release** build (~30 MB IPA, ~113 MB installed), linked on CI with
+the lean whole-program options (devirtualization and static-initializer phases disabled, see
+`IOS-PORT.md` for the details). v0.1.0 was a Debug build (~44 MB IPA) while the Release link was
+still being solved; the app code is the same.
 
 ---
 
@@ -110,6 +111,8 @@ IPA) and a little slower; a stripped Release build is the first item of v0.2 on 
       on YouTube's API
 
 **v0.1.1 — playback that survives a dropped stream**
+- [x] Release build on CI with the lean whole-program link (v0.1.0 was Debug: ~44 MB IPA;
+      v0.1.1 is ~30 MB and starts faster)
 - [x] A track that stalls or dies mid-play is reloaded at the same second from a freshly signed
       URL, up to three times, instead of stopping without a word
 - [x] The app log now says why playback stopped: every time-control change with its position,
@@ -119,12 +122,14 @@ IPA) and a little slower; a stripped Release build is the first item of v0.2 on 
 - [x] Playback and Data summaries no longer advertise the equalizer, crossfade, downloads or
       backup rows this build hides
 
+**v0.1.2 — an update you can actually see**
+- [ ] When a newer release exists, the app says so on open and offers the IPA's download page
+      (Settings → About → Check for updates works on iOS too)
+
 **v0.2 — polish and the missing conveniences**
-- [ ] Release-mode build with symbol stripping (today's IPA is a Debug framework: bigger and
-      slower than it should be, because the Kotlin/Native whole-program link overflows the
-      runner's memory)
 - [ ] Download tracks for offline playback, using the same cache the queue already uses
-- [ ] `OSLog` diagnostics, crash reports and a smoke test in CI (launch the app in the simulator)
+- [x] A smoke test in CI that launches the app in the Simulator and checks it composed
+- [ ] `OSLog` diagnostics and crash reports
 
 **v0.3 — native features**
 - [ ] Equalizer, crossfade and loudness normalization through `AVAudioEngine`
@@ -135,6 +140,25 @@ IPA) and a little slower; a stripped Release build is the first item of v0.2 on 
 **Later**
 - [ ] App Store distribution, TestFlight, iPad layout review
 - [ ] BotGuard PO tokens in `WKWebView` and HLS live streams (both currently return nothing)
+
+---
+
+## Community
+
+Limusic for iOS is meant to grow with the people using it, not stay a one-person project.
+
+- [CONTRIBUTING.md](CONTRIBUTING.md) — how to build, test, and open a pull request; the house rules
+  for this port.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — the module map and one song's trip from the queue
+  to the lock screen.
+- [Good first issues](https://github.com/exlgame/limusic-ios/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
+  and [help wanted](https://github.com/exlgame/limusic-ios/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22)
+  are the easiest ways in.
+- [Code of Conduct](CODE_OF_CONDUCT.md) and the [security policy](SECURITY.md).
+- Bug reports and ideas go through the issue forms; [Discord](https://discord.gg/jWWydPV3FF) is
+  for questions and music talk.
+- No Mac? Open a PR and ask for the `ci:smoke` label: the Simulator build and the startup logs run
+  on GitHub Actions, so you can contribute from Linux or Windows.
 
 ---
 
@@ -188,8 +212,9 @@ zip -qry Limusic-unsigned.ipa Payload
 ```
 
 `ios-foundation` and `ios-ipa` run on a macOS GitHub runner and can be triggered by hand from the
-Actions tab; `ios-ipa` also takes a `Release` configuration for the stripped build once the
-whole-program link fits.
+Actions tab. `ios-ipa` accepts `Debug` (default, fast) or `Release` (the published build: lean
+whole-program link, ~80 minutes, job timeout 150 minutes). The `Debug` commands above are the
+quick local loop; the Release build is best left to CI.
 
 Last.fm needs your own API credentials and they are not in the repo. Add them to
 `local.properties` — everything else builds and runs without them:

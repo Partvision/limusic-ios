@@ -3,6 +3,12 @@ contact_links:
   - name: Idea or feature request
     url: https://github.com/exlgame/limusic-ios/issues/new?template=feature_request.yml
     about: Suggest something the iOS app should do.
+  - name: Good first issues
+    url: https://github.com/exlgame/limusic-ios/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22
+    about: Small, scoped issues to start contributing.
+  - name: Contributing guide
+    url: https://github.com/exlgame/limusic-ios/blob/main/CONTRIBUTING.md
+    about: How to build the app, run it, test it and open a pull request.
   - name: Something wrong with the Android app
     url: https://github.com/SimoHypers/limusic-android/issues/new/choose
     about: The Android app is a different repository; report it there.
