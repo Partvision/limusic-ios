@@ -20,10 +20,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.lastOrNull
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 import platform.AVFAudio.AVAudioSession
 import platform.AVFAudio.AVAudioSessionCategoryPlayback
 import platform.AVFAudio.setActive
@@ -32,6 +38,7 @@ import platform.AVFoundation.AVPlayerItem
 import platform.AVFoundation.AVPlayerItemDidPlayToEndTimeNotification
 import platform.AVFoundation.AVPlayerItemFailedToPlayToEndTimeErrorKey
 import platform.AVFoundation.AVPlayerItemFailedToPlayToEndTimeNotification
+import platform.AVFoundation.AVPlayerItemPlaybackStalledNotification
 import platform.AVFoundation.AVPlayerItemStatusFailed
 import platform.AVFoundation.AVPlayerItemStatusReadyToPlay
 import platform.AVFoundation.AVPlayerTimeControlStatusPaused
@@ -60,6 +67,8 @@ import platform.CoreMedia.CMTimeGetSeconds
 import platform.CoreMedia.CMTimeMakeWithSeconds
 import platform.CoreMedia.CMTimeRangeGetEnd
 import platform.Foundation.NSNotificationCenter
+import platform.UIKit.UIBackgroundTaskIdentifier
+import platform.UIKit.UIApplication
 import platform.Foundation.NSOperationQueue
 import platform.Foundation.NSError
 import platform.Foundation.NSURL
@@ -77,9 +86,15 @@ private const val PRE_RESOLVE_AHEAD = 2
  * A playing item whose clock stops without a command is a stall. AVPlayer reports it as
  * `WaitingToPlayAtSpecifiedRate` and is supposed to resume by itself; in practice a connection
  * that dies mid-track can leave it waiting forever (the reported "song stops halfway" symptom).
- * After [STALL_TICKS] ticks of 0.5 s the item is reloaded at the same position with a fresh URL.
+ * The periodic time observer cannot detect it, because AVPlayer stops calling it once the clock
+ * stops. A watchdog on its own clock calls [AvPlayerMediaPlayer.tick] every 500 ms, and a track
+ * that has not moved for [STALL_AFTER_MS] is reloaded at the same position with a fresh URL.
  */
-private const val STALL_TICKS = 12
+private const val WATCHDOG_INTERVAL_MS = 500L
+private const val STALL_AFTER_MS = 4_000L
+
+/** Uninterrupted sound for this long clears the retry budget from an earlier recovery. */
+private const val HEALTHY_AFTER_MS = 10_000L
 
 /** Reloads after a stall before giving up, so a dead network cannot reload forever. */
 private const val MAX_STALL_RECOVERIES = 3
@@ -121,7 +136,9 @@ internal class AvPlayerMediaPlayer(
     private var playerItem: AVPlayerItem? = null
     private var endObserver: NSObjectProtocol? = null
     private var failureObserver: NSObjectProtocol? = null
+    private var stallObserver: NSObjectProtocol? = null
     private var timeObserver: Any? = null
+    private var watchdogJob: Job? = null
 
     private var currentState = PlayerConstants.STATE_IDLE
     private var lastIsPlaying = false
@@ -131,11 +148,15 @@ internal class AvPlayerMediaPlayer(
     private var stopped = false
     private var reportedFailure = false
 
-    /** Ticks spent waiting while [playWhenReady] asks for sound, and reloads already tried. */
-    private var stallTicks = 0
+    /** Reloads already tried for the current item, and whether the last one was reported. */
     private var recoveryAttempts = 0
-    private var playingTicks = 0
+    private var stallReported = false
     private var lastTimeControlStatus: Long = -1L
+
+    /** Last position the clock actually reached, with the wall-clock mark when it did. */
+    private var progressPositionMs = 0L
+    private var progressMark = TimeSource.Monotonic.markNow()
+    private var healthyMark: TimeMark? = null
 
     /** Where the track should start once its URL is resolved; also holds a seek made meanwhile. */
     private var pendingPositionMs = 0L
@@ -158,6 +179,15 @@ internal class AvPlayerMediaPlayer(
             player.addPeriodicTimeObserverForInterval(CMTimeMakeWithSeconds(0.5, 600), null) {
                 tick()
             }
+        // AVPlayer's time observer stops firing when the time stops moving: exactly the state
+        // the stall detector is looking for. Keep a timer that does not depend on playback.
+        watchdogJob =
+            scope.launch {
+                while (isActive) {
+                    delay(WATCHDOG_INTERVAL_MS)
+                    tick()
+                }
+            }
         IosPlayback.player = player
     }
 
@@ -166,8 +196,11 @@ internal class AvPlayerMediaPlayer(
     override fun play() {
         _playWhenReady = true
         stopped = false
-        stallTicks = 0
         recoveryAttempts = 0
+        stallReported = false
+        progressPositionMs = currentPosition
+        progressMark = TimeSource.Monotonic.markNow()
+        healthyMark = null
         Logger.i("AvPlayer", "play at ${currentPosition}ms")
         player.play()
         applyRate()
@@ -197,6 +230,11 @@ internal class AvPlayerMediaPlayer(
     }
 
     override fun seekTo(positionMs: Long) {
+        // A seek is deliberate progress, not a stall: restart the watchdog window from here.
+        progressPositionMs = positionMs
+        progressMark = TimeSource.Monotonic.markNow()
+        stallReported = false
+        healthyMark = null
         if (playerItem == null) {
             // Still resolving: remember it, playResolved starts there.
             pendingPositionMs = positionMs
@@ -467,6 +505,8 @@ internal class AvPlayerMediaPlayer(
         detachItemObserver()
         resolveJob?.cancel()
         preResolveJob?.cancel()
+        watchdogJob?.cancel()
+        watchdogJob = null
         timeObserver?.let {
             player.removeTimeObserver(it)
             timeObserver = null
@@ -492,9 +532,11 @@ internal class AvPlayerMediaPlayer(
         index = newIndex
         stopped = false
         reportedFailure = false
-        stallTicks = 0
-        playingTicks = 0
         recoveryAttempts = 0
+        stallReported = false
+        progressPositionMs = positionMs
+        progressMark = TimeSource.Monotonic.markNow()
+        healthyMark = null
         _playWhenReady = play
         pendingPositionMs = positionMs
         lastKnownPositionMs = positionMs
@@ -626,8 +668,12 @@ internal class AvPlayerMediaPlayer(
         playerItem = newItem
         player.replaceCurrentItemWithPlayerItem(newItem)
         attachItemObserver(newItem)
-        // A reload starts a fresh watch window: the stall counter belongs to the item we just left.
-        stallTicks = 0
+        // A reload starts a fresh watch window: the stall report belongs to the item we just left.
+        // recoveryAttempts is deliberately kept so a track that keeps dying still stops after 3 tries.
+        stallReported = false
+        progressPositionMs = pendingPositionMs
+        progressMark = TimeSource.Monotonic.markNow()
+        healthyMark = null
         reportedFailure = false
 
         if (pendingPositionMs > 0L) {
@@ -691,6 +737,18 @@ internal class AvPlayerMediaPlayer(
                 )
                 onFailedToPlayToEnd()
             }
+        // AVFoundation tells us itself when the bytes stop arriving, which is faster than the
+        // watchdog and also covers the background case where timers may be throttled.
+        stallObserver =
+            NSNotificationCenter.defaultCenter.addObserverForName(
+                name = AVPlayerItemPlaybackStalledNotification,
+                `object` = item,
+                queue = NSOperationQueue.mainQueue,
+            ) {
+                if (playerItem !== item || stopped || !_playWhenReady) return@addObserverForName
+                Logger.w("AvPlayer", "AVFoundation reports a stall at ${currentPosition}ms")
+                if (progressMark.elapsedNow() >= 1.seconds) tryRecover("stalled")
+            }
     }
 
     private fun detachItemObserver() {
@@ -701,6 +759,10 @@ internal class AvPlayerMediaPlayer(
         failureObserver?.let {
             NSNotificationCenter.defaultCenter.removeObserver(it)
             failureObserver = null
+        }
+        stallObserver?.let {
+            NSNotificationCenter.defaultCenter.removeObserver(it)
+            stallObserver = null
         }
     }
 
@@ -752,46 +814,54 @@ internal class AvPlayerMediaPlayer(
 
         val control = player.timeControlStatus
         val playing = control == AVPlayerTimeControlStatusPlaying
-        if (playing) lastKnownPositionMs = currentPosition
+        val position = currentPosition
+        if (playing) lastKnownPositionMs = position
         if (control != lastTimeControlStatus) {
             lastTimeControlStatus = control
             // Every commanded and uncommanded stop passes through here: an item that ends early,
             // a stall and a pause all show up as one line with the position it happened at.
             Logger.i(
                 "AvPlayer",
-                "time control ${timeControlName(control)} at ${currentPosition}ms/${lastDuration}ms " +
+                "time control ${timeControlName(control)} at ${position}ms/${lastDuration}ms " +
                     "(playWhenReady=$_playWhenReady, itemStatus=${item.status})",
             )
         }
 
+        // Wall-clock progress, not tick counts: the time observer and the watchdog fire at
+        // different rates, and a frozen clock may still claim `playing`. Any forward move, or a
+        // large jump (seek), starts a fresh window.
+        if (position > progressPositionMs + 250 || position < progressPositionMs - 1_500) {
+            progressPositionMs = position
+            progressMark = TimeSource.Monotonic.markNow()
+        }
+        val sinceProgressMs = progressMark.elapsedNow().inWholeMilliseconds
+
         // Sound is wanted, the item is loaded, and the clock has stopped short of the end: that
-        // is the "song stops halfway" state. AVPlayer waits instead of failing, so after six
-        // seconds reload the item at the same second with a freshly signed URL.
+        // is the "song stops halfway" state. AVPlayer waits instead of failing, so reload the
+        // item at the same second with a freshly signed URL.
         val stalled =
             _playWhenReady &&
                 item.status == AVPlayerItemStatusReadyToPlay &&
-                !playing &&
-                currentPosition > 0L &&
                 lastDuration > 0L &&
-                currentPosition < lastDuration - STALL_MIN_REMAINING_MS
+                position < lastDuration - STALL_MIN_REMAINING_MS &&
+                sinceProgressMs >= STALL_AFTER_MS
         if (stalled) {
-            stallTicks++
-            if (stallTicks == STALL_TICKS && resolveJob?.isActive != true) {
-                if (recoveryAttempts < MAX_STALL_RECOVERIES) {
-                    tryRecover("stalled")
-                } else {
-                    // Out of retries and the clock still is not moving: report it so the queue moves on.
-                    stallTicks++
-                    Logger.e("AvPlayer", "still stalled at ${currentPosition}ms after $recoveryAttempts retries")
-                    invalidateCurrentFormat()
-                    reportFailure(null)
-                }
+            healthyMark = null
+            if (recoveryAttempts < MAX_STALL_RECOVERIES) {
+                if (resolveJob?.isActive != true) tryRecover("stalled")
+            } else if (!stallReported) {
+                // Out of retries and the clock still is not moving: report it so the queue moves on.
+                stallReported = true
+                Logger.e("AvPlayer", "still stalled at ${position}ms after $recoveryAttempts retries")
+                invalidateCurrentFormat()
+                reportFailure(null)
             }
-        } else {
-            stallTicks = 0
-            playingTicks = if (playing) playingTicks + 1 else 0
+        } else if (playing && sinceProgressMs < 1_000) {
+            val mark = healthyMark ?: TimeSource.Monotonic.markNow().also { healthyMark = it }
             // Ten seconds of uninterrupted sound: the previous stall is behind us.
-            if (playingTicks > 20) recoveryAttempts = 0
+            if (mark.elapsedNow().inWholeMilliseconds >= HEALTHY_AFTER_MS) recoveryAttempts = 0
+        } else if (!playing) {
+            healthyMark = null
         }
 
         val state =
@@ -822,30 +892,47 @@ internal class AvPlayerMediaPlayer(
         val item = currentMediaItem ?: return false
         recoveryAttempts++
         pendingPositionMs = at
+        progressPositionMs = at
+        progressMark = TimeSource.Monotonic.markNow()
+        healthyMark = null
         Logger.i(
             "AvPlayer",
             "$reason at ${at}ms/${lastDuration}ms, reloading ${item.mediaId} (attempt $recoveryAttempts)",
         )
+        // The lock screen is where a stall is most common, and iOS may suspend an app that has
+        // stopped producing audio before the round trip finishes. Ask for the ~30 s a background
+        // task guarantees, so the fresh URL can be resolved and playback restarted.
+        val app = UIApplication.sharedApplication
+        var backgroundTask: UIBackgroundTaskIdentifier? = null
+        backgroundTask =
+            app.beginBackgroundTaskWithExpirationHandler {
+                backgroundTask?.let { app.endBackgroundTask(it) }
+                backgroundTask = null
+            }
         resolveJob =
             scope.launch {
-                // Invalidate (and await it) before resolving: otherwise the cached row is still
-                // fresh and resolveUri hands back the very URL that just died.
-                formatCacheKey(item)?.let { key -> runCatching { streamRepository.invalidateFormat(key) } }
-                val url =
-                    try {
-                        resolveUri(item)
-                    } catch (c: CancellationException) {
-                        throw c
-                    } catch (t: Throwable) {
-                        Logger.e("AvPlayer", "recovery failed to resolve ${item.mediaId}: ${t.message}")
-                        null
+                try {
+                    // Invalidate (and await it) before resolving: otherwise the cached row is still
+                    // fresh and resolveUri hands back the very URL that just died.
+                    formatCacheKey(item)?.let { key -> runCatching { streamRepository.invalidateFormat(key) } }
+                    val url =
+                        try {
+                            resolveUri(item)
+                        } catch (c: CancellationException) {
+                            throw c
+                        } catch (t: Throwable) {
+                            Logger.e("AvPlayer", "recovery failed to resolve ${item.mediaId}: ${t.message}")
+                            null
+                        }
+                    if (url == null) {
+                        failLoad(item, "Aucun flux lisible pour ${item.mediaId}")
+                    } else {
+                        playResolved(index, item, url)
                     }
-                if (url == null) {
-                    // Next tick starts a fresh six-second window; the attempts counter still caps it.
-                    stallTicks = 0
-                    failLoad(item, "Aucun flux lisible pour ${item.mediaId}")
-                } else {
-                    playResolved(index, item, url)
+                } finally {
+                    val task = backgroundTask
+                    backgroundTask = null
+                    if (task != null) app.endBackgroundTask(task)
                 }
             }
         return true
