@@ -51,8 +51,12 @@ import platform.MediaPlayer.MPRemoteCommandCenter
 import platform.MediaPlayer.MPRemoteCommandHandlerStatusSuccess
 import platform.UIKit.UIApplication
 import platform.UIKit.UIApplicationDidBecomeActiveNotification
+import platform.UIKit.UIApplicationDidEnterBackgroundNotification
+import platform.UIKit.UIApplicationDidReceiveMemoryWarningNotification
 import platform.UIKit.UIApplicationState
+import platform.UIKit.UIApplicationWillEnterForegroundNotification
 import platform.UIKit.UIApplicationWillResignActiveNotification
+import platform.UIKit.UIApplicationWillTerminateNotification
 import kotlin.math.roundToLong
 
 /**
@@ -204,10 +208,12 @@ internal object NowPlayingBridge {
     private fun configureCommands(h: MediaPlayerHandler) {
         val center = MPRemoteCommandCenter.sharedCommandCenter()
         center.playCommand.addTargetWithHandler {
+            Logger.i(TAG, "remote play")
             scope.launch { playFromRemote() }
             MPRemoteCommandHandlerStatusSuccess
         }
         center.pauseCommand.addTargetWithHandler {
+            Logger.i(TAG, "remote pause")
             scope.launch {
                 if (h.controlState.value.isPlaying) h.onPlayerEvent(PlayerEvent.PlayPause)
                 publish(h)
@@ -215,10 +221,12 @@ internal object NowPlayingBridge {
             MPRemoteCommandHandlerStatusSuccess
         }
         center.togglePlayPauseCommand.addTargetWithHandler {
+            Logger.i(TAG, "remote toggle")
             scope.launch { playFromRemote() }
             MPRemoteCommandHandlerStatusSuccess
         }
         center.nextTrackCommand.addTargetWithHandler {
+            Logger.i(TAG, "remote next")
             scope.launch {
                 h.onPlayerEvent(PlayerEvent.Next)
                 publish(h)
@@ -226,6 +234,7 @@ internal object NowPlayingBridge {
             MPRemoteCommandHandlerStatusSuccess
         }
         center.previousTrackCommand.addTargetWithHandler {
+            Logger.i(TAG, "remote previous")
             scope.launch {
                 h.onPlayerEvent(PlayerEvent.Previous)
                 publish(h)
@@ -312,6 +321,39 @@ internal object NowPlayingBridge {
             handler?.let(::publish)
             AppVisible.state.value = false
         }
+        // Breadcrumbs for the "the music stopped while I was not looking" reports: iOS kills or
+        // suspends an app without telling it, so whatever was written last is the only evidence.
+        // Each line is one write, cheap enough to leave on in release builds.
+        center.addObserverForName(
+            name = UIApplicationDidEnterBackgroundNotification,
+            `object` = UIApplication.sharedApplication,
+            queue = NSOperationQueue.mainQueue,
+        ) {
+            handler?.let { h ->
+                Logger.i(TAG, "backgrounded while ${if (h.controlState.value.isPlaying) "playing" else "paused"} at ${h.getProgress()}ms")
+            }
+        }
+        center.addObserverForName(
+            name = UIApplicationWillEnterForegroundNotification,
+            `object` = UIApplication.sharedApplication,
+            queue = NSOperationQueue.mainQueue,
+        ) {
+            Logger.i(TAG, "foregrounded")
+        }
+        center.addObserverForName(
+            name = UIApplicationDidReceiveMemoryWarningNotification,
+            `object` = UIApplication.sharedApplication,
+            queue = NSOperationQueue.mainQueue,
+        ) {
+            Logger.w(TAG, "memory warning: iOS is short on RAM")
+        }
+        center.addObserverForName(
+            name = UIApplicationWillTerminateNotification,
+            `object` = UIApplication.sharedApplication,
+            queue = NSOperationQueue.mainQueue,
+        ) {
+            Logger.i(TAG, "terminating")
+        }
     }
 
     private fun observeAudioSession() {
@@ -328,6 +370,7 @@ internal object NowPlayingBridge {
                 AVAudioSessionInterruptionTypeBegan -> {
                     val h = handler ?: return@addObserverForName
                     resumeAfterInterruption = h.controlState.value.isPlaying
+                    Logger.i(TAG, "audio interruption began (wasPlaying=$resumeAfterInterruption)")
                     if (resumeAfterInterruption) scope.launch { h.onPlayerEvent(PlayerEvent.PlayPause) }
                 }
 
@@ -335,6 +378,7 @@ internal object NowPlayingBridge {
                     val options =
                         (info?.get(AVAudioSessionInterruptionOptionKey) as? NSNumber)?.unsignedLongValue ?: 0uL
                     val mayResume = (options and AVAudioSessionInterruptionOptionShouldResume) != 0uL
+                    Logger.i(TAG, "audio interruption ended (mayResume=$mayResume, wasPlaying=$resumeAfterInterruption)")
                     val h = handler
                     if (resumeAfterInterruption && mayResume && h != null) {
                         scope.launch {
@@ -354,6 +398,7 @@ internal object NowPlayingBridge {
         ) { notification ->
             val reason =
                 (notification?.userInfo?.get(AVAudioSessionRouteChangeReasonKey) as? NSNumber)?.unsignedLongValue
+            Logger.i(TAG, "audio route changed (reason=$reason)")
             if (reason == AVAudioSessionRouteChangeReasonOldDeviceUnavailable) {
                 // Headphones unplugged: never blast the room through the speaker.
                 handler?.let { h ->

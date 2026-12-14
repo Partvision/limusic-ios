@@ -30,9 +30,13 @@ import platform.AVFAudio.setActive
 import platform.AVFoundation.AVPlayer
 import platform.AVFoundation.AVPlayerItem
 import platform.AVFoundation.AVPlayerItemDidPlayToEndTimeNotification
+import platform.AVFoundation.AVPlayerItemFailedToPlayToEndTimeErrorKey
+import platform.AVFoundation.AVPlayerItemFailedToPlayToEndTimeNotification
 import platform.AVFoundation.AVPlayerItemStatusFailed
 import platform.AVFoundation.AVPlayerItemStatusReadyToPlay
+import platform.AVFoundation.AVPlayerTimeControlStatusPaused
 import platform.AVFoundation.AVPlayerTimeControlStatusPlaying
+import platform.AVFoundation.AVPlayerTimeControlStatusWaitingToPlayAtSpecifiedRate
 import platform.AVFoundation.AVURLAsset
 import platform.AVFoundation.CMTimeRangeValue
 import platform.AVFoundation.addPeriodicTimeObserverForInterval
@@ -57,6 +61,7 @@ import platform.CoreMedia.CMTimeMakeWithSeconds
 import platform.CoreMedia.CMTimeRangeGetEnd
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSOperationQueue
+import platform.Foundation.NSError
 import platform.Foundation.NSURL
 import platform.Foundation.NSValue
 import platform.darwin.NSObjectProtocol
@@ -67,6 +72,24 @@ import kotlin.math.roundToLong
  * track that is already resolved as well as the one that would have played next.
  */
 private const val PRE_RESOLVE_AHEAD = 2
+
+/**
+ * A playing item whose clock stops without a command is a stall. AVPlayer reports it as
+ * `WaitingToPlayAtSpecifiedRate` and is supposed to resume by itself; in practice a connection
+ * that dies mid-track can leave it waiting forever (the reported "song stops halfway" symptom).
+ * After [STALL_TICKS] ticks of 0.5 s the item is reloaded at the same position with a fresh URL.
+ */
+private const val STALL_TICKS = 12
+
+/** Reloads after a stall before giving up, so a dead network cannot reload forever. */
+private const val MAX_STALL_RECOVERIES = 3
+
+/**
+ * How close to the end counts as "finished", not "stalled": inside that window AVPlayer may sit
+ * in `waiting` for a moment before delivering the end notification, and a reload there would
+ * replay the last second instead of moving on.
+ */
+private const val STALL_MIN_REMAINING_MS = 2_000L
 
 /**
  * AVPlayer backend for [MediaPlayerInterface].
@@ -97,6 +120,7 @@ internal class AvPlayerMediaPlayer(
     private var index = -1
     private var playerItem: AVPlayerItem? = null
     private var endObserver: NSObjectProtocol? = null
+    private var failureObserver: NSObjectProtocol? = null
     private var timeObserver: Any? = null
 
     private var currentState = PlayerConstants.STATE_IDLE
@@ -107,8 +131,20 @@ internal class AvPlayerMediaPlayer(
     private var stopped = false
     private var reportedFailure = false
 
+    /** Ticks spent waiting while [playWhenReady] asks for sound, and reloads already tried. */
+    private var stallTicks = 0
+    private var recoveryAttempts = 0
+    private var playingTicks = 0
+    private var lastTimeControlStatus: Long = -1L
+
     /** Where the track should start once its URL is resolved; also holds a seek made meanwhile. */
     private var pendingPositionMs = 0L
+
+    /**
+     * The furthest second actually heard. AVPlayer can reset `currentTime` to 0 when an item fails;
+     * a retry should resume where the sound stopped, not at the start of the song.
+     */
+    private var lastKnownPositionMs = 0L
 
     private var _playWhenReady = false
     private var _volume = 1f
@@ -130,6 +166,9 @@ internal class AvPlayerMediaPlayer(
     override fun play() {
         _playWhenReady = true
         stopped = false
+        stallTicks = 0
+        recoveryAttempts = 0
+        Logger.i("AvPlayer", "play at ${currentPosition}ms")
         player.play()
         applyRate()
         tick()
@@ -137,6 +176,7 @@ internal class AvPlayerMediaPlayer(
 
     override fun pause() {
         _playWhenReady = false
+        Logger.i("AvPlayer", "pause at ${currentPosition}ms")
         player.pause()
         tick()
     }
@@ -168,6 +208,8 @@ internal class AvPlayerMediaPlayer(
             toleranceBefore = CMTimeMakeWithSeconds(0.0, 600),
             toleranceAfter = CMTimeMakeWithSeconds(0.0, 600),
         )
+        pendingPositionMs = positionMs
+        lastKnownPositionMs = positionMs
         notifySeeked(positionMs)
     }
 
@@ -449,8 +491,12 @@ internal class AvPlayerMediaPlayer(
         index = newIndex
         stopped = false
         reportedFailure = false
+        stallTicks = 0
+        playingTicks = 0
+        recoveryAttempts = 0
         _playWhenReady = play
         pendingPositionMs = positionMs
+        lastKnownPositionMs = positionMs
         resolveJob?.cancel()
         detachItemObserver()
         playerItem = null
@@ -549,6 +595,17 @@ internal class AvPlayerMediaPlayer(
      */
     private fun withoutRange(url: String): String = url.substringBefore("&range=")
 
+    /**
+     * The row [resolveUri] caches a stream under: the id itself, video prefix included. Null for
+     * entries that already carry their own URL (`http(s)://`, `file://`), which have no row to
+     * invalidate and whose string must never be fed to the stream failure tracker.
+     */
+    private fun formatCacheKey(item: GenericMediaItem): String? {
+        val raw = item.uri?.takeIf { it.isNotBlank() } ?: item.mediaId
+        if (raw.startsWith("http://") || raw.startsWith("https://") || raw.startsWith("file://")) return null
+        return raw
+    }
+
     private fun playResolved(
         targetIndex: Int,
         item: GenericMediaItem,
@@ -568,6 +625,9 @@ internal class AvPlayerMediaPlayer(
         playerItem = newItem
         player.replaceCurrentItemWithPlayerItem(newItem)
         attachItemObserver(newItem)
+        // A reload starts a fresh watch window: the stall counter belongs to the item we just left.
+        stallTicks = 0
+        reportedFailure = false
 
         if (pendingPositionMs > 0L) {
             player.seekToTime(
@@ -575,6 +635,7 @@ internal class AvPlayerMediaPlayer(
                 toleranceBefore = CMTimeMakeWithSeconds(0.0, 600),
                 toleranceAfter = CMTimeMakeWithSeconds(0.0, 600),
             )
+            lastKnownPositionMs = pendingPositionMs
         }
         if (_playWhenReady) {
             player.play()
@@ -612,6 +673,23 @@ internal class AvPlayerMediaPlayer(
             ) {
                 if (playerItem === item) onEnded()
             }
+        // The other way an item stops: not an error status, just no more sound leaving the player.
+        // AVFoundation posts this when the connection dies past the buffered part, and the item
+        // stays READY, so without this listener the stop had no explanation in the log.
+        failureObserver =
+            NSNotificationCenter.defaultCenter.addObserverForName(
+                name = AVPlayerItemFailedToPlayToEndTimeNotification,
+                `object` = item,
+                queue = NSOperationQueue.mainQueue,
+            ) { notification ->
+                if (playerItem !== item) return@addObserverForName
+                val error = notification?.userInfo?.get(AVPlayerItemFailedToPlayToEndTimeErrorKey) as? NSError
+                Logger.e(
+                    "AvPlayer",
+                    "failed to play to end at ${currentPosition}ms: code=${error?.code} '${error?.localizedDescription}'",
+                )
+                onFailedToPlayToEnd()
+            }
     }
 
     private fun detachItemObserver() {
@@ -619,9 +697,14 @@ internal class AvPlayerMediaPlayer(
             NSNotificationCenter.defaultCenter.removeObserver(it)
             endObserver = null
         }
+        failureObserver?.let {
+            NSNotificationCenter.defaultCenter.removeObserver(it)
+            failureObserver = null
+        }
     }
 
     private fun onEnded() {
+        Logger.i("AvPlayer", "ended at ${currentPosition}ms of ${lastDuration}ms")
         if (repeatMode == PlayerConstants.REPEAT_MODE_ONE) {
             player.seekToTime(CMTimeMakeWithSeconds(0.0, 600))
             if (_playWhenReady) player.play()
@@ -648,28 +731,14 @@ internal class AvPlayerMediaPlayer(
         if (item.status == AVPlayerItemStatusFailed) {
             if (!reportedFailure) {
                 reportedFailure = true
-                setState(PlayerConstants.STATE_IDLE)
-                notifyIsPlaying(false)
-                notifyLoading(false)
                 val error = item.error
                 Logger.e(
                     "AvPlayer",
-                    "item failed: code=${error?.code} '${error?.localizedDescription}' userInfo=${error?.userInfo}",
+                    "item failed at ${currentPosition}ms: code=${error?.code} '${error?.localizedDescription}' userInfo=${error?.userInfo}",
                 )
                 // The URL may have expired between the format row being written and this play;
-                // mark it stale so the next attempt resolves a fresh one.
-                currentMediaItem?.mediaId?.removePrefix(MERGING_DATA_TYPE.VIDEO)?.let { videoId ->
-                    scope.launch { streamRepository.invalidateFormat(videoId) }
-                }
-                listeners.toList().forEach {
-                    it.onPlayerError(
-                        PlayerError(
-                            errorCode = (error?.code ?: 0L).toInt(),
-                            errorCodeName = "ERROR_CODE_IO_NETWORK_CONNECTION_FAILED",
-                            message = error?.localizedDescription,
-                        ),
-                    )
-                }
+                // mark it stale so the retry resolves a fresh one.
+                if (!tryRecover("item failed")) reportFailure(error)
             }
             return
         }
@@ -677,15 +746,129 @@ internal class AvPlayerMediaPlayer(
         lastDuration = if (seconds.isFinite() && seconds > 0.0) (seconds * 1000).roundToLong() else 0L
         lastBufferedPosition = bufferedEndMs(item)
 
+        val control = player.timeControlStatus
+        val playing = control == AVPlayerTimeControlStatusPlaying
+        if (playing) lastKnownPositionMs = currentPosition
+        if (control != lastTimeControlStatus) {
+            lastTimeControlStatus = control
+            // Every commanded and uncommanded stop passes through here: an item that ends early,
+            // a stall and a pause all show up as one line with the position it happened at.
+            Logger.i(
+                "AvPlayer",
+                "time control ${timeControlName(control)} at ${currentPosition}ms/${lastDuration}ms " +
+                    "(playWhenReady=$_playWhenReady, itemStatus=${item.status})",
+            )
+        }
+
+        // Sound is wanted, the item is loaded, and the clock has stopped short of the end: that
+        // is the "song stops halfway" state. AVPlayer waits instead of failing, so after six
+        // seconds reload the item at the same second with a freshly signed URL.
+        val stalled =
+            _playWhenReady &&
+                item.status == AVPlayerItemStatusReadyToPlay &&
+                !playing &&
+                currentPosition > 0L &&
+                lastDuration > 0L &&
+                currentPosition < lastDuration - STALL_MIN_REMAINING_MS
+        if (stalled) {
+            stallTicks++
+            if (stallTicks == STALL_TICKS) tryRecover("stalled")
+        } else {
+            stallTicks = 0
+            playingTicks = if (playing) playingTicks + 1 else 0
+            // Ten seconds of uninterrupted sound: the previous stall is behind us.
+            if (playingTicks > 20) recoveryAttempts = 0
+        }
+
         val state =
             when (item.status) {
                 AVPlayerItemStatusReadyToPlay -> PlayerConstants.STATE_READY
                 else -> PlayerConstants.STATE_BUFFERING
             }
         setState(state)
-        notifyIsPlaying(isPlaying)
+        notifyIsPlaying(playing)
         notifyLoading(_playWhenReady && state == PlayerConstants.STATE_BUFFERING)
     }
+
+    /**
+     * Puts the same track back on at the second it stopped, asking YouTube for a fresh URL first:
+     * a stream that dies mid-play is usually a connection the CDN dropped, not a bad song. Used by
+     * both the stall detector (the clock stopped on a READY item) and the failed-to-play-to-end
+     * notification (the item is fine, the bytes are not), so the two report the same way.
+     *
+     * Returns false when the caller should give up and report the error: paused, stopping, another
+     * resolve already running, already at the end, or [MAX_STALL_RECOVERIES] retries spent.
+     */
+    private fun tryRecover(reason: String): Boolean {
+        if (stopped || !_playWhenReady) return false
+        if (resolveJob?.isActive == true) return false
+        if (recoveryAttempts >= MAX_STALL_RECOVERIES) return false
+        val at = maxOf(currentPosition, lastKnownPositionMs)
+        if (lastDuration > 0L && at >= lastDuration - STALL_MIN_REMAINING_MS) return false
+        val item = currentMediaItem ?: return false
+        recoveryAttempts++
+        pendingPositionMs = at
+        Logger.i(
+            "AvPlayer",
+            "$reason at ${at}ms/${lastDuration}ms, reloading ${item.mediaId} (attempt $recoveryAttempts)",
+        )
+        invalidateCurrentFormat()
+        resolveJob =
+            scope.launch {
+                val url =
+                    try {
+                        resolveUri(item)
+                    } catch (c: CancellationException) {
+                        throw c
+                    } catch (t: Throwable) {
+                        Logger.e("AvPlayer", "recovery failed to resolve ${item.mediaId}: ${t.message}")
+                        null
+                    }
+                if (url == null) {
+                    failLoad(item, "Aucun flux lisible pour ${item.mediaId}")
+                } else {
+                    playResolved(index, item, url)
+                }
+            }
+        return true
+    }
+
+    /** Tells the queue an item died early and that no retry is left; the handler pauses or skips. */
+    private fun reportFailure(error: NSError?) {
+        setState(PlayerConstants.STATE_IDLE)
+        notifyIsPlaying(false)
+        notifyLoading(false)
+        listeners.toList().forEach {
+            it.onPlayerError(
+                PlayerError(
+                    errorCode = (error?.code ?: 0L).toInt(),
+                    errorCodeName = "ERROR_CODE_IO_NETWORK_CONNECTION_FAILED",
+                    message = error?.localizedDescription ?: "Playback stopped before the end of the track",
+                ),
+            )
+        }
+    }
+
+    /** AVFoundation gave up on the stream mid-track; recover, or report it once retries run out. */
+    private fun onFailedToPlayToEnd() {
+        if (tryRecover("failed to play to end")) return
+        if (stopped || !_playWhenReady) return
+        Logger.e("AvPlayer", "gave up after $recoveryAttempts retries for ${currentMediaItem?.mediaId}")
+        reportFailure(null)
+    }
+
+    private fun invalidateCurrentFormat() {
+        val key = formatCacheKey(currentMediaItem) ?: return
+        scope.launch { runCatching { streamRepository.invalidateFormat(key) } }
+    }
+
+    private fun timeControlName(status: Long): String =
+        when (status) {
+            AVPlayerTimeControlStatusPaused -> "paused"
+            AVPlayerTimeControlStatusWaitingToPlayAtSpecifiedRate -> "waiting"
+            AVPlayerTimeControlStatusPlaying -> "playing"
+            else -> "status$status"
+        }
 
     private fun bufferedEndMs(item: AVPlayerItem): Long {
         val range = (item.loadedTimeRanges.lastOrNull() as? NSValue)?.CMTimeRangeValue ?: return currentPosition
