@@ -20,6 +20,21 @@
     <string>$(MARKETING_VERSION)</string>
     <key>CFBundleVersion</key>
     <string>$(CURRENT_PROJECT_VERSION)</string>
+    <!-- limusic:// links: the Discord sign-in redirect, shared tracks/playlists/rooms, launcher
+         shortcuts. Keep the scheme in sync with AndroidManifest.xml and DiscordOAuth.REDIRECT. -->
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeRole</key>
+            <string>Editor</string>
+            <key>CFBundleURLName</key>
+            <string>com.simohypers.limusic</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>limusic</string>
+            </array>
+        </dict>
+    </array>
     <key>LSRequiresIPhoneOS</key>
     <true/>
     <!-- Compose Multiplatform refuses to start without it (PlistSanityCheck): it lifts the

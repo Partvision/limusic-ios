@@ -22,19 +22,17 @@ Ce dossier contient le code de [limusic-android](https://github.com/SimoHypers/l
 | Icône iOS 1024 px depuis `app_icon.png` | faite |
 | Workflow `ios-ipa` (framework + `xcodebuild` + zip `Payload`) | vert : IPA `arm64` de 43 Mo |
 | IPA non signée à sideloader | produite par la CI (`dist/Limusic-unsigned.ipa`) |
-| Écran verrouillé : `MPNowPlayingInfoCenter`, `MPRemoteCommandCenter`, interruptions, route | fait (première IPA à tester) |
+| Écran verrouillé : `MPNowPlayingInfoCenter`, `MPRemoteCommandCenter`, interruptions, route | fait, validé sur l'iPhone |
 | Updater, `AppVisible` et polling | corrigés (l'updater ne parle plus à GitHub sur iOS) |
 | Version publiée | `v0.1.0` (GitHub Releases) |
+| Cohérence iOS : version lue depuis l'Info.plist, notes de version du dépôt iOS, capacités | fait |
+| Deep links `limusic://` (`CFBundleURLTypes` + `onOpenURL`) | fait |
+| Pré-résolution des deux pistes suivantes | fait |
 | Fonctionnalités iOS restantes (PIP, Cast, téléchargements, widget, signature) | phases 3 et 4 |
 
-**Rien n'a été compilé sur cette machine** : elle est sous Linux, sans JDK, sans SDK Android et
-sans Xcode. Le premier vrai test est le workflow `.github/workflows/ios-foundation.yml`, à lancer
-depuis GitHub Actions une fois le dépôt poussé (§6).
-
-> **Prochaine action recommandée : pousser le dépôt et lancer « iOS foundation ».**
-> Neuf modules ont maintenant une cible Apple, tous écrits sans compilateur. Le premier run
-> révélera les erreurs d'API (klib manquant, fonction Kotlin/Native indisponible) avant d'aller
-> plus loin. Continuer vers `core/data` sans ce retour reviendrait à empiler du code non vérifié.
+La machine de développement reste sous Linux, sans JDK ni Xcode : chaque étape est vérifiée par
+les workflows GitHub (`ios-foundation` pour les klibs, `ios-ipa` pour l'IPA), puis sur l'iPhone
+par sideload.
 
 ---
 
@@ -209,6 +207,13 @@ C'est plus long qu'un MVP SwiftUI séparé, mais c'est la seule voie qui garde L
 - [x] Coquille `iosApp/` (XcodeGen) qui héberge `ComposeUIViewController`.
 - [x] `MPNowPlayingInfoCenter` + `MPRemoteCommandCenter` pour l'écran verrouillé.
 - [x] Audio background, interruptions d'appel et débranchement des écouteurs.
+- [x] `PlatformCapabilities` : les réglages Android-only (téléchargements, égaliseur, crossfade,
+      normalisation, stockage, sauvegarde) sont masqués sur iOS au lieu d'échouer.
+- [x] Version affichée lue depuis `CFBundleShortVersionString` (`MARKETING_VERSION`), « What's new »
+      branché sur `exlgame/limusic-ios`.
+- [x] Deep links `limusic://` : `CFBundleURLTypes` dans l'Info.plist, `onOpenURL` côté SwiftUI,
+      `handleOpenUrl` côté Kotlin (retour Discord, partages, invitations de salon).
+- [x] Pré-résolution des deux entrées suivantes de la file pendant la lecture.
 - [ ] Crossfade/égaliseur (AVAudioEngine), PIP, Chromecast, QR caméra réels.
 - [ ] Critère de sortie : l'app se lance sur l'iPhone et lit un morceau.
 

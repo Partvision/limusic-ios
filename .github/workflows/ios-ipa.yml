@@ -23,7 +23,11 @@ concurrency:
 
 jobs:
   ipa:
-    runs-on: macos-15
+    # Intel macOS, not the 7 GB arm64 runner: the standard macos-15-intel VM has 14 GB and is
+    # still free for public repositories. Kotlin/Native cross-compiles the device slice
+    # (iosArm64) from x86_64; only iosSimulatorArm64 needs Apple Silicon, and this job never
+    # builds it. The extra RAM is what the Release whole-program link needs.
+    runs-on: macos-15-intel
     timeout-minutes: 90
     env:
       CONFIGURATION: ${{ inputs.configuration }}
@@ -55,16 +59,16 @@ jobs:
         working-directory: iosApp
         run: xcodegen generate
 
-      # Release links the whole Compose app in one whole-program pass. On the 7 GB runner that pass
-      # died in `DevirtualizationAnalysis` even alone with 5 GB of heap, so the lean-release flag
-      # skips that phase (it only computes and logs the constraint graph). Doing the link first,
-      # alone, and with the whole machine's heap leaves room for the rest; the build phase below
-      # then finds the framework up to date and only copies it into the app.
+      # Release links the whole Compose app in one whole-program pass. On the old 7 GB arm64
+      # runner that pass died even alone with 5 GB of heap, so the lean-release flag skips the
+      # devirtualization analysis (it only computes and logs the constraint graph). Doing the link
+      # first, alone, with most of the 14 GB machine's heap leaves room for the rest; the build
+      # phase below then finds the framework up to date and only copies it into the app.
       - name: Link the release framework
         if: inputs.configuration == 'Release'
         run: |
           ./gradlew --no-daemon --max-workers=2 \
-            -Dorg.gradle.jvmargs="-Xmx5g -XX:+UseParallelGC -Dfile.encoding=UTF-8" \
+            -Dorg.gradle.jvmargs="-Xmx8g -XX:+UseParallelGC -Dfile.encoding=UTF-8" \
             -Plimusic.leanReleaseLink=true \
             :composeApp:linkReleaseFrameworkIosArm64
 

@@ -19,6 +19,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.simohypers.limusic.domain.data.model.download.CollectionDownload
+import com.simohypers.limusic.expect.PlatformCapabilities
 import com.simohypers.limusic.ui.icon.DownloadForOffline
 import com.simohypers.limusic.ui.icon.LimusicIcons
 import limusic.composeapp.generated.resources.Res
@@ -46,6 +47,9 @@ fun CollectionDownloadButton(
     keepUpdatedByLibrary: Boolean = false,
     onKeepUpdated: (Boolean) -> Unit = {},
 ) {
+    // Downloads need a cache and an offline player; iOS has neither yet. The album and playlist
+    // covers simply have no download button there instead of one that refuses every tap.
+    if (!PlatformCapabilities.downloads) return
     var sheet by remember { mutableStateOf(false) }
     val ink = MaterialTheme.colorScheme.onSurface
     // Borderless: it sits in the pill on the cover beside like and ⋮.

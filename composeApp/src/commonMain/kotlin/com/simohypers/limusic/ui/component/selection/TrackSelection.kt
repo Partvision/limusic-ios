@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.simohypers.limusic.domain.data.model.browse.album.Track
+import com.simohypers.limusic.expect.PlatformCapabilities
 import com.simohypers.limusic.expect.ui.PlatformBackHandler
 import com.simohypers.limusic.ui.component.SaveTracksSheet
 import com.simohypers.limusic.ui.icon.Close
@@ -399,7 +400,9 @@ fun TrackSelectionBar(
                                     action(LimusicIcons.Delete, stringResource(Res.string.remove_from_this_playlist)) { confirmRemove = true }
                                 }
                                 action(LimusicIcons.Repeat, stringResource(Res.string.play_only_these_on_repeat), thenExit { sharedViewModel.playOnRepeat(it, from) })
-                                action(LimusicIcons.Download, stringResource(Res.string.download), thenExit { selectionViewModel.downloadTracks(it) })
+                                if (PlatformCapabilities.downloads) {
+                                    action(LimusicIcons.Download, stringResource(Res.string.download), thenExit { selectionViewModel.downloadTracks(it) })
+                                }
                                 action(LimusicIcons.FavoriteBorder, stringResource(Res.string.like), thenExit { selectionViewModel.likeTracks(it) })
                             }
                         }

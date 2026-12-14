@@ -8,15 +8,19 @@ import coil3.SingletonImageLoader
 import coil3.disk.DiskCache
 import coil3.network.ktor3.KtorNetworkFetcherFactory
 import coil3.request.crossfade
+import com.eygraber.uri.Uri
 import com.simohypers.limusic.common.AppIdentity
 import com.simohypers.limusic.data.di.loader.loadAllModules
 import com.simohypers.limusic.di.viewModelModule
+import com.simohypers.limusic.domain.data.model.intent.GenericIntent
 import com.simohypers.limusic.expect.cachesSubdirectory
 import com.simohypers.limusic.expect.documentsSubdirectory
 import com.simohypers.limusic.lastfm.configLastfm
 import com.simohypers.limusic.logger.Logger
 import com.simohypers.limusic.network.platformHttpClient
 import com.simohypers.limusic.nowplaying.NowPlayingBridge
+import com.simohypers.limusic.utils.appVersionName
+import com.simohypers.limusic.viewModel.SharedViewModel
 import kotlinx.cinterop.ExperimentalForeignApi
 import okio.FileSystem
 import okio.Path.Companion.toPath
@@ -24,6 +28,7 @@ import okio.buffer
 import okio.use
 import org.koin.core.context.loadKoinModules
 import org.koin.core.context.startKoin
+import org.koin.mp.KoinPlatform
 import platform.Foundation.NSBundle
 import platform.Foundation.NSDate
 import platform.UIKit.UIColor
@@ -60,11 +65,33 @@ private const val TAG = "Boot"
 private var booted = false
 private var bootFailure: Throwable? = null
 
+/** A link that arrived before Koin was up, delivered as soon as it is. */
+private var pendingUrl: String? = null
+
+/**
+ * The iOS counterpart of Android's `onNewIntent`: a `limusic://` link opened by the system (the
+ * Discord sign-in redirect, a track or playlist shared to the app, a room QR code, a launcher
+ * shortcut). It becomes the same `GenericIntent` the activity builds, so the router handles both
+ * platforms from one place.
+ */
+fun handleOpenUrl(url: String) {
+    Logger.i(TAG, "open url: $url")
+    pendingUrl = url
+    deliverPendingUrl()
+}
+
+private fun deliverPendingUrl() {
+    val url = pendingUrl ?: return
+    val viewModel = runCatching { KoinPlatform.getKoin().get<SharedViewModel>() }.getOrNull() ?: return
+    pendingUrl = null
+    viewModel.setIntent(GenericIntent(data = Uri.parse(url)))
+}
+
 private fun startLimusic(): Throwable? =
     try {
         mark("log file")
         Logger.enableFileLogging(documentsSubdirectory("logs"))
-        val version = BuildKonfig.versionName
+        val version = appVersionName()
         val system = UIDevice.currentDevice.systemVersion
         Logger.i("App", "started $version on iOS $system")
 
@@ -93,6 +120,9 @@ private fun startLimusic(): Throwable? =
         // Failure here must not take the app down, so it is logged and skipped.
         runCatching { NowPlayingBridge.start() }
             .onFailure { Logger.e(TAG, "now-playing bridge failed: ${it.message}", it) }
+
+        // A limusic:// link can be the reason the app was launched: hold it until Koin exists.
+        deliverPendingUrl()
 
         mark("startup done")
         null

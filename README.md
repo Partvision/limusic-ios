@@ -57,18 +57,19 @@ Android app's, the Android-only layers were replaced with iOS equivalents.
 
 | Area | What to expect on iOS |
 |---|---|
-| **Downloads** | Not yet: the download queue refuses every request instead of pretending. Streaming only for now |
-| **Equalizer, crossfade, loudness normalization** | Android does these inside ExoPlayer; AVPlayer has no audio graph to hook into. Planned on top of `AVAudioEngine` |
+| **Downloads** | Hidden in this build: no offline cache or offline player yet, so the download buttons and settings are not shown. Streaming only for now |
+| **Equalizer, crossfade, loudness normalization** | Android does these inside ExoPlayer; AVPlayer has no audio graph to hook into, so the settings are hidden. Planned on top of `AVAudioEngine` |
 | **Chromecast** | Not implemented. Apple's path is AirPlay, which is on the roadmap |
 | **QR scanning** (joining a Listen Together room) | The camera sheet says the scanner is not available; type the room code instead |
-| **Backup / restore, storage stats** | Android-only APIs; the settings show nothing rather than wrong numbers |
-| **Discord Rich Presence** | The code is shared, but the OAuth redirect needs a URL scheme handler that the iOS shell does not have yet |
+| **Backup / restore, storage stats** | The archive and the storage numbers are Android file formats; the settings are hidden rather than writing a broken backup |
+| **Discord Rich Presence** | The OAuth redirect now returns to the app through its `limusic://` handler; the presence gateway itself is untested on iOS |
 | **Music videos, picture in picture** | Video renders in the player, but there is no PiP or background video yet |
 | **Widget, CarPlay, Siri shortcuts** | Not yet |
 | **In-app updates** | Impossible on iOS by design: a new build means a new IPA |
 
 The interface, the translations, the themes and the icons come from the Android app and are shared
-verbatim. A handful of screens still show Android-only settings; they are being hidden one by one.
+verbatim. A capability set in `PlatformCapabilities` now decides what is offered, so the iPhone UI
+no longer shows Android-only entries that would refuse every tap.
 
 ---
 
@@ -102,14 +103,17 @@ IPA) and a little slower; a stripped Release build is the first item of v0.2 on 
 - [x] AVPlayer backend with YouTube stream resolution, AAC/MP4 renditions and seek handling
 - [x] Now Playing panel, remote commands, audio interruptions and route changes
 - [x] Unsigned IPA pipeline on GitHub Actions, reproducible from a clean checkout
+- [x] Android-only settings hidden behind a capability set; version and release notes read from
+      this repository, not the Android one
+- [x] `limusic://` deep links (Discord sign-in redirect, shared tracks, room invites, shortcuts)
+- [x] The next two queue entries resolved while the current song plays, so skipping does not wait
+      on YouTube's API
 
 **v0.2 — polish and the missing conveniences**
 - [ ] Release-mode build with symbol stripping (today's IPA is a Debug framework: bigger and
       slower than it should be, because the Kotlin/Native whole-program link overflows the
       runner's memory)
-- [ ] Pre-resolve the next track so skipping does not wait on YouTube's API
 - [ ] Download tracks for offline playback, using the same cache the queue already uses
-- [ ] Hide the Android-only settings instead of showing disabled entries
 - [ ] `OSLog` diagnostics, crash reports and a smoke test in CI (launch the app in the simulator)
 
 **v0.3 — native features**

@@ -1,11 +1,13 @@
 package com.simohypers.limusic.updater
 
 import com.simohypers.limusic.BuildKonfig
+import com.simohypers.limusic.Platform
 import com.simohypers.limusic.common.AppIdentity
 import com.simohypers.limusic.domain.manager.DataStoreManager
 import com.simohypers.limusic.expect.downloadAndInstallApk
 import com.simohypers.limusic.expect.preferredAbi
 import com.simohypers.limusic.expect.selfUpdatesSupported
+import com.simohypers.limusic.getPlatform
 import com.simohypers.limusic.logger.Logger
 import com.simohypers.limusic.utils.VersionManager
 import com.simohypers.limusic.utils.compareVersions
@@ -37,7 +39,15 @@ import org.koin.mp.KoinPlatform.getKoin
 import kotlin.time.Duration.Companion.hours
 
 private const val TAG = "Updater"
-private const val GITHUB = "https://api.github.com/repos/SimoHypers/limusic-android"
+private const val GITHUB_ANDROID = "https://api.github.com/repos/SimoHypers/limusic-android"
+private const val GITHUB_IOS = "https://api.github.com/repos/exlgame/limusic-ios"
+
+/**
+ * Where this build reads release notes and update checks. The iOS port is published from its own
+ * repository, so What's new shows the iOS releases instead of the Android app's (its notes name
+ * features and versions that do not exist here). The updater itself never installs on iOS.
+ */
+private val GITHUB get() = if (getPlatform() == Platform.iOS) GITHUB_IOS else GITHUB_ANDROID
 
 /** A release newer than this build, with the APK picked for this phone. */
 data class AvailableUpdate(

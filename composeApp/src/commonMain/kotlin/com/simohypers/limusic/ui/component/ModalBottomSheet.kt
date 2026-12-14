@@ -119,6 +119,7 @@ import coil3.request.crossfade
 import com.simohypers.limusic.domain.data.entities.DownloadState
 import com.simohypers.limusic.domain.data.entities.LocalPlaylistEntity
 import com.simohypers.limusic.domain.data.entities.SongEntity
+import com.simohypers.limusic.expect.PlatformCapabilities
 import com.simohypers.limusic.domain.data.model.searchResult.playlists.PlaylistsResult
 import com.simohypers.limusic.domain.manager.DataStoreManager
 import com.simohypers.limusic.domain.mediaservice.handler.MediaPlayerHandler
@@ -761,7 +762,7 @@ private fun NowPlayingBottomSheetContent(
                                 filled = downloaded,
                             ) {
                                 viewModel.onUIEvent(NowPlayingBottomSheetUIEvent.Download)
-                            },
+                            }.takeIf { PlatformCapabilities.downloads },
                         )
                     Column(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),

@@ -1,10 +1,16 @@
 package com.simohypers.limusic.utils
 
-import com.simohypers.limusic.BuildKonfig
+/**
+ * The marketing version this build was stamped with: Android's `BuildConfig.VERSION_NAME`, or
+ * iOS's `CFBundleShortVersionString` (set from `MARKETING_VERSION`). Reading it from the platform
+ * keeps the two apps' version numbers independent while the About screen and the logs show the
+ * one the installed binary actually carries.
+ */
+expect fun appVersionName(): String
 
 object VersionManager {
     // Read straight from the build: a background job (the update check) runs without MainActivity.
-    fun getVersionName(): String = removeDevSuffix(BuildKonfig.versionName)
+    fun getVersionName(): String = removeDevSuffix(appVersionName())
 
     private fun removeDevSuffix(versionName: String): String {
         return if (versionName.endsWith("-dev")) {

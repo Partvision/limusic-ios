@@ -96,6 +96,7 @@ import com.simohypers.limusic.domain.manager.DataStoreManager
 import com.simohypers.limusic.domain.manager.DataStoreManager.Values.TRUE
 import com.simohypers.limusic.domain.repository.ImportProgress
 import com.simohypers.limusic.Platform
+import com.simohypers.limusic.expect.PlatformCapabilities
 import com.simohypers.limusic.expect.ui.filePickerResult
 import com.simohypers.limusic.expect.ui.fileSaverResult
 import com.simohypers.limusic.expect.ui.folderPickerResult
@@ -1172,9 +1173,14 @@ fun SettingScreen(
                         SettingGroup(title = null) {
                             // Under Playback rather than Audio because that whole group sits inside an
                             // Android-only branch — "Open system equalizer" is an Android feature — and this
-                            // one is on both platforms: mpv's `af` chain on Desktop, an AudioProcessor in the
-                            // Media3 sink on Android, driven from the same stored curve.
-                            AnimatedVisibility(visible = getPlatform() != Platform.Android || equalizerType != DataStoreManager.EQUALIZER_TYPE_SYSTEM) {
+                            // one is on the platforms whose player has an audio graph: mpv's `af` chain on
+                            // Desktop, an AudioProcessor in the Media3 sink on Android, driven from the same
+                            // stored curve. AVPlayer has none, so iOS hides the curve entirely.
+                            AnimatedVisibility(
+                                visible =
+                                    PlatformCapabilities.equalizer &&
+                                        (getPlatform() != Platform.Android || equalizerType != DataStoreManager.EQUALIZER_TYPE_SYSTEM),
+                            ) {
                                 Column {
                                     SettingItem(
                                         title = stringResource(Res.string.equalizer),
@@ -1202,58 +1208,60 @@ fun SettingScreen(
                                     switch = (killServiceOnExit to { viewModel.setKillServiceOnExit(it) }),
                                 )
                             }
-                            // Crossfade (all platforms)
-                            SettingItem(
-                                title = stringResource(Res.string.crossfade),
-                                subtitle =
-                                    if (castState.isRemote) {
-                                        stringResource(Res.string.not_available_while_casting)
-                                    } else {
-                                        stringResource(Res.string.crossfade_description)
-                                    },
-                                smallSubtitle = true,
-                                switch = (crossfadeEnabled to { viewModel.setCrossfadeEnabled(it) }),
-                                isEnable = !castState.isRemote,
-                            )
-                            AnimatedVisibility(visible = crossfadeEnabled) {
-                                Column {
-                                    SettingItem(
-                                        title = stringResource(Res.string.crossfade_duration),
-                                        subtitle = if (castState.isRemote) stringResource(Res.string.not_available_while_casting) else "",
-                                        navigates = true,
-                                        value = "${crossfadeDuration / 1000}s",
-                                        isEnable = !castState.isRemote,
-                                        onClick = {
-                                            viewModel.setAlertData(
-                                                SettingAlertState(
-                                                    title = runBlocking { getString(Res.string.crossfade_duration) },
-                                                    selectOne =
-                                                        SettingAlertState.SelectData(
-                                                            // 1-10 s, as on desktop.
-                                                            listSelect = (1..10).map { (crossfadeDuration == it * 1000) to "${it}s" },
-                                                        ),
-                                                    confirm =
-                                                        runBlocking { getString(Res.string.change) } to { state ->
-                                                            val seconds = state.selectOne?.getSelected()?.removeSuffix("s")?.toIntOrNull() ?: 5
-                                                            viewModel.setCrossfadeDuration(seconds * 1000)
-                                                        },
-                                                    dismiss = runBlocking { getString(Res.string.cancel) },
-                                                ),
-                                            )
+                            if (PlatformCapabilities.crossfade) {
+                                // Crossfade (all platforms)
+                                SettingItem(
+                                    title = stringResource(Res.string.crossfade),
+                                    subtitle =
+                                        if (castState.isRemote) {
+                                            stringResource(Res.string.not_available_while_casting)
+                                        } else {
+                                            stringResource(Res.string.crossfade_description)
                                         },
-                                    )
-                                    SettingItem(
-                                        title = stringResource(Res.string.crossfade_skip_album),
-                                        subtitle =
-                                            if (castState.isRemote) {
-                                                stringResource(Res.string.not_available_while_casting)
-                                            } else {
-                                                stringResource(Res.string.crossfade_skip_album_description)
+                                    smallSubtitle = true,
+                                    switch = (crossfadeEnabled to { viewModel.setCrossfadeEnabled(it) }),
+                                    isEnable = !castState.isRemote,
+                                )
+                                AnimatedVisibility(visible = crossfadeEnabled) {
+                                    Column {
+                                        SettingItem(
+                                            title = stringResource(Res.string.crossfade_duration),
+                                            subtitle = if (castState.isRemote) stringResource(Res.string.not_available_while_casting) else "",
+                                            navigates = true,
+                                            value = "${crossfadeDuration / 1000}s",
+                                            isEnable = !castState.isRemote,
+                                            onClick = {
+                                                viewModel.setAlertData(
+                                                    SettingAlertState(
+                                                        title = runBlocking { getString(Res.string.crossfade_duration) },
+                                                        selectOne =
+                                                            SettingAlertState.SelectData(
+                                                                // 1-10 s, as on desktop.
+                                                                listSelect = (1..10).map { (crossfadeDuration == it * 1000) to "${it}s" },
+                                                            ),
+                                                        confirm =
+                                                            runBlocking { getString(Res.string.change) } to { state ->
+                                                                val seconds = state.selectOne?.getSelected()?.removeSuffix("s")?.toIntOrNull() ?: 5
+                                                                viewModel.setCrossfadeDuration(seconds * 1000)
+                                                            },
+                                                        dismiss = runBlocking { getString(Res.string.cancel) },
+                                                    ),
+                                                )
                                             },
-                                        smallSubtitle = true,
-                                        switch = ((crossfadeSkipAlbum) to { viewModel.setCrossfadeSkipAlbum(it) }),
-                                        isEnable = !castState.isRemote,
-                                    )
+                                        )
+                                        SettingItem(
+                                            title = stringResource(Res.string.crossfade_skip_album),
+                                            subtitle =
+                                                if (castState.isRemote) {
+                                                    stringResource(Res.string.not_available_while_casting)
+                                                } else {
+                                                    stringResource(Res.string.crossfade_skip_album_description)
+                                                },
+                                            smallSubtitle = true,
+                                            switch = ((crossfadeSkipAlbum) to { viewModel.setCrossfadeSkipAlbum(it) }),
+                                            isEnable = !castState.isRemote,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1453,58 +1461,61 @@ fun SettingScreen(
                     }
                     SettingsSection.DEVICES -> Unit
                     SettingsSection.DATA -> {
-                        SettingGroup(title = stringResource(Res.string.settings_downloads)) {
-                            val appStorage = stringResource(Res.string.download_location_app)
-                            SettingItem(
-                                title = stringResource(Res.string.download_location),
-                                navigates = true,
-                                value =
-                                    if (audioFilesRemaining > 0) {
-                                        stringResource(Res.string.download_location_moving, audioFilesRemaining)
-                                    } else {
-                                        audioFilesFolder?.let { audioFilesFolderName(it) } ?: appStorage
+                        if (PlatformCapabilities.downloads) {
+
+                            SettingGroup(title = stringResource(Res.string.settings_downloads)) {
+                                val appStorage = stringResource(Res.string.download_location_app)
+                                SettingItem(
+                                    title = stringResource(Res.string.download_location),
+                                    navigates = true,
+                                    value =
+                                        if (audioFilesRemaining > 0) {
+                                            stringResource(Res.string.download_location_moving, audioFilesRemaining)
+                                        } else {
+                                            audioFilesFolder?.let { audioFilesFolderName(it) } ?: appStorage
+                                        },
+                                    onClick = {
+                                        viewModel.setAlertData(
+                                            SettingAlertState(
+                                                title = runBlocking { getString(Res.string.download_location) },
+                                                message = runBlocking { getString(Res.string.download_location_message) },
+                                                selectOne =
+                                                    SettingAlertState.SelectData(
+                                                        listSelect =
+                                                            listOf(
+                                                                (audioFilesFolder == null) to appStorage,
+                                                                (audioFilesFolder != null) to runBlocking { getString(Res.string.download_location_folder) },
+                                                            ),
+                                                    ),
+                                                // The folder choice always opens the picker, so it also changes the folder.
+                                                confirm =
+                                                    runBlocking { getString(Res.string.change) } to { state ->
+                                                        if (state.selectOne?.getSelected() != appStorage) {
+                                                            audioFilesPicker.launch()
+                                                        } else if (audioFilesFolder != null) {
+                                                            viewModel.setAudioFilesFolder(null)
+                                                        }
+                                                    },
+                                                dismiss = runBlocking { getString(Res.string.cancel) },
+                                            ),
+                                        )
                                     },
-                                onClick = {
-                                    viewModel.setAlertData(
-                                        SettingAlertState(
-                                            title = runBlocking { getString(Res.string.download_location) },
-                                            message = runBlocking { getString(Res.string.download_location_message) },
-                                            selectOne =
-                                                SettingAlertState.SelectData(
-                                                    listSelect =
-                                                        listOf(
-                                                            (audioFilesFolder == null) to appStorage,
-                                                            (audioFilesFolder != null) to runBlocking { getString(Res.string.download_location_folder) },
-                                                        ),
-                                                ),
-                                            // The folder choice always opens the picker, so it also changes the folder.
-                                            confirm =
-                                                runBlocking { getString(Res.string.change) } to { state ->
-                                                    if (state.selectOne?.getSelected() != appStorage) {
-                                                        audioFilesPicker.launch()
-                                                    } else if (audioFilesFolder != null) {
-                                                        viewModel.setAudioFilesFolder(null)
-                                                    }
-                                                },
-                                            dismiss = runBlocking { getString(Res.string.cancel) },
-                                        ),
-                                    )
-                                },
-                            )
-                            SettingItem(
-                                title = stringResource(Res.string.download_wifi_only),
-                                subtitle = stringResource(Res.string.download_wifi_only_description),
-                                smallSubtitle = true,
-                                switch = (downloadWifiOnly to { viewModel.setDownloadWifiOnly(it) }),
-                            )
-                            SettingItem(
-                                title = stringResource(Res.string.download_liked),
-                                subtitle = stringResource(Res.string.download_liked_description),
-                                smallSubtitle = true,
-                                switch = (downloadLiked to { viewModel.setDownloadLiked(it) }),
-                            )
+                                )
+                                SettingItem(
+                                    title = stringResource(Res.string.download_wifi_only),
+                                    subtitle = stringResource(Res.string.download_wifi_only_description),
+                                    smallSubtitle = true,
+                                    switch = (downloadWifiOnly to { viewModel.setDownloadWifiOnly(it) }),
+                                )
+                                SettingItem(
+                                    title = stringResource(Res.string.download_liked),
+                                    subtitle = stringResource(Res.string.download_liked_description),
+                                    smallSubtitle = true,
+                                    switch = (downloadLiked to { viewModel.setDownloadLiked(it) }),
+                                )
+                            }
                         }
-                        if (getPlatform() == Platform.Android) {
+                        if (PlatformCapabilities.storageStats) {
                             SettingGroup(title = stringResource(Res.string.storage)) {
                                 SettingItem(
                                     title = stringResource(Res.string.player_cache),
@@ -1830,16 +1841,20 @@ fun SettingScreen(
                             )
                         }
                         SettingGroup(
-                            title = stringResource(Res.string.backup),
+                            // Only the import item is left on iOS: backup and restore are archives
+                            // of Android's files and database, so they are hidden there.
+                            title = stringResource(if (PlatformCapabilities.backupRestore) Res.string.backup else Res.string.import_data),
                             footer = {
                                 Text(stringResource(Res.string.import_data_intro), style = typo().bodySmall)
                             },
                         ) {
-                            SettingItem(
-                                title = stringResource(Res.string.backup_downloaded),
-                                subtitle = stringResource(Res.string.backup_downloaded_description),
-                                switch = (backupDownloaded to { viewModel.setBackupDownloaded(it) }),
-                            )
+                            if (PlatformCapabilities.downloads) {
+                                SettingItem(
+                                    title = stringResource(Res.string.backup_downloaded),
+                                    subtitle = stringResource(Res.string.backup_downloaded_description),
+                                    switch = (backupDownloaded to { viewModel.setBackupDownloaded(it) }),
+                                )
+                            }
                             // Auto Backup (Android only)
                             if (getPlatform() == Platform.Android) {
                                 SettingItem(
@@ -1947,24 +1962,26 @@ fun SettingScreen(
                                     }
                                 }
                             }
-                            SettingItem(
-                                title = stringResource(Res.string.backup),
-                                subtitle = stringResource(Res.string.save_all_your_playlist_data),
-                                onClick = {
-                                    coroutineScope.launch {
-                                        backupLauncher.launch()
-                                    }
-                                },
-                            )
-                            SettingItem(
-                                title = stringResource(Res.string.restore_your_data),
-                                subtitle = stringResource(Res.string.restore_your_saved_data),
-                                onClick = {
-                                    coroutineScope.launch {
-                                        restoreLauncher.launch()
-                                    }
-                                },
-                            )
+                            if (PlatformCapabilities.backupRestore) {
+                                SettingItem(
+                                    title = stringResource(Res.string.backup),
+                                    subtitle = stringResource(Res.string.save_all_your_playlist_data),
+                                    onClick = {
+                                        coroutineScope.launch {
+                                            backupLauncher.launch()
+                                        }
+                                    },
+                                )
+                                SettingItem(
+                                    title = stringResource(Res.string.restore_your_data),
+                                    subtitle = stringResource(Res.string.restore_your_saved_data),
+                                    onClick = {
+                                        coroutineScope.launch {
+                                            restoreLauncher.launch()
+                                        }
+                                    },
+                                )
+                            }
                             SettingItem(
                                 title = stringResource(Res.string.import_data),
                                 subtitle = stringResource(Res.string.import_playlists_from_other_apps),

@@ -63,6 +63,12 @@ import platform.darwin.NSObjectProtocol
 import kotlin.math.roundToLong
 
 /**
+ * How many queue entries [AvPlayerMediaPlayer.preResolveNext] warms. Two, so a skip lands on a
+ * track that is already resolved as well as the one that would have played next.
+ */
+private const val PRE_RESOLVE_AHEAD = 2
+
+/**
  * AVPlayer backend for [MediaPlayerInterface].
  *
  * The queue, the shuffle order and the repeat policy are owned by the common playback handler;
@@ -85,6 +91,7 @@ internal class AvPlayerMediaPlayer(
     // there too; stream resolution is the only thing that leaves it.
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private var resolveJob: Job? = null
+    private var preResolveJob: Job? = null
 
     private var items = emptyList<GenericMediaItem>()
     private var index = -1
@@ -416,6 +423,7 @@ internal class AvPlayerMediaPlayer(
     override fun release() {
         detachItemObserver()
         resolveJob?.cancel()
+        preResolveJob?.cancel()
         timeObserver?.let {
             player.removeTimeObserver(it)
             timeObserver = null
@@ -471,6 +479,35 @@ internal class AvPlayerMediaPlayer(
                     failLoad(item, "Aucun flux lisible pour ${item.mediaId}")
                 } else {
                     playResolved(newIndex, item, url)
+                }
+            }
+
+        preResolveNext(newIndex)
+    }
+
+    /**
+     * Warms the formats of the next queue entries while the current one plays.
+     *
+     * A cold resolve is a YouTube round trip (`getStream`), measured on device at 0.6–2.5 s, and
+     * it is the gap between two songs; a fresh format row already in the database costs one read.
+     * Resolving writes that row, so the next [load] finds it warm and starts almost at once. The
+     * job is cancelled whenever the queue moves, and its failures are logged quietly because a
+     * stream YouTube refuses here will be resolved (and reported) properly when it is reached.
+     */
+    private fun preResolveNext(from: Int) {
+        preResolveJob?.cancel()
+        val upcoming = (from + 1..from + PRE_RESOLVE_AHEAD).mapNotNull { items.getOrNull(it) }
+        if (upcoming.isEmpty()) return
+        preResolveJob =
+            scope.launch {
+                for (item in upcoming) {
+                    try {
+                        resolveUri(item)
+                    } catch (c: CancellationException) {
+                        throw c
+                    } catch (t: Throwable) {
+                        Logger.w("AvPlayer", "pre-resolve failed for ${item.mediaId}: ${t.message}")
+                    }
                 }
             }
     }

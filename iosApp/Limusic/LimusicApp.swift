@@ -8,6 +8,11 @@ struct LimusicApp: App {
         WindowGroup {
             ComposeRoot()
                 .ignoresSafeArea(.all)
+                // limusic:// links (Discord sign-in redirect, shared tracks, room invites) reach the
+                // Kotlin router through MainViewControllerKt, which stores them until Compose is up.
+                .onOpenURL { url in
+                    MainViewControllerKt.handleOpenUrl(url: url.absoluteString)
+                }
         }
     }
 }
