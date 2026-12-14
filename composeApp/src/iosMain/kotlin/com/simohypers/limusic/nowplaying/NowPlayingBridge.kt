@@ -16,7 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.koin.core.context.GlobalContext
+import org.koin.mp.KoinPlatform.getKoin
 import platform.AVFAudio.AVAudioSession
 import platform.AVFAudio.AVAudioSessionInterruptionNotification
 import platform.AVFAudio.AVAudioSessionInterruptionOptionKey
@@ -51,7 +51,7 @@ import platform.MediaPlayer.MPRemoteCommandCenter
 import platform.MediaPlayer.MPRemoteCommandHandlerStatusSuccess
 import platform.UIKit.UIApplication
 import platform.UIKit.UIApplicationDidBecomeActiveNotification
-import platform.UIKit.UIApplicationStateActive
+import platform.UIKit.UIApplicationState
 import platform.UIKit.UIApplicationWillResignActiveNotification
 import kotlin.math.roundToLong
 
@@ -89,13 +89,13 @@ internal object NowPlayingBridge {
         if (started) return
         started = true
         val h =
-            runCatching { GlobalContext.get().get<MediaPlayerHandler>() }.getOrElse {
+            runCatching { getKoin().get<MediaPlayerHandler>() }.getOrElse {
                 Logger.e(TAG, "media handler unavailable: ${it.message}")
                 return
             }
         handler = h
 
-        AppVisible.state.value = UIApplication.sharedApplication.applicationState == UIApplicationStateActive
+        AppVisible.state.value = UIApplication.sharedApplication.applicationState == UIApplicationState.UIApplicationStateActive
         observeLifecycle()
         observeAudioSession()
         configureCommands(h)
@@ -148,7 +148,7 @@ internal object NowPlayingBridge {
         val playing = control.isPlaying
         val rate = if (playing) h.player.playbackParameters.speed.toDouble() else 0.0
         val videoId = song?.videoId ?: track?.videoId ?: item.mediaId.removePrefix("Video")
-        val queue = h.queueData.value.data.listTracks
+        val queue = h.queueData.value?.data?.listTracks.orEmpty()
         val queueIndex = h.currentSongIndex.value
 
         refreshArtwork(h, song?.thumbnails ?: track?.thumbnails?.lastOrNull()?.url ?: item.metadata.artworkUri)

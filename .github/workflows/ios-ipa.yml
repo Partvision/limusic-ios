@@ -57,15 +57,14 @@ jobs:
 
       # Release links the whole Compose app in one whole-program pass. On the 7 GB runner that pass
       # died in `DevirtualizationAnalysis` when the Xcode build phase ran it inside its own
-      # invocation, next to Xcode itself. Doing it first, alone, with the whole machine's memory and
-      # memory-mapped file reads turned off, is what makes it fit; the build phase below then finds
-      # the framework up to date and only copies it into the app.
+      # invocation, next to Xcode itself. Doing it first, alone, with the whole machine's heap to
+      # itself, is what makes it fit; the build phase below then finds the framework up to date and
+      # only copies it into the app.
       - name: Link the release framework
         if: inputs.configuration == 'Release'
         run: |
           ./gradlew --no-daemon --max-workers=2 \
             -Dorg.gradle.jvmargs="-Xmx5g -XX:+UseParallelGC -Dfile.encoding=UTF-8" \
-            -Dkotlin.native.binary.disableMmap=true \
             :composeApp:linkReleaseFrameworkIosArm64
 
       # The Xcode target's build phase runs :composeApp:embedAndSignAppleFrameworkForXcode, which
