@@ -22,6 +22,9 @@ Ce dossier contient le code de [limusic-android](https://github.com/SimoHypers/l
 | Icône iOS 1024 px depuis `app_icon.png` | faite |
 | Workflow `ios-ipa` (framework + `xcodebuild` + zip `Payload`) | vert : IPA `arm64` de 43 Mo |
 | IPA non signée à sideloader | produite par la CI (`dist/Limusic-unsigned.ipa`) |
+| Écran verrouillé : `MPNowPlayingInfoCenter`, `MPRemoteCommandCenter`, interruptions, route | fait (première IPA à tester) |
+| Updater, `AppVisible` et polling | corrigés (l'updater ne parle plus à GitHub sur iOS) |
+| Version publiée | `v0.1.0` (GitHub Releases) |
 | Fonctionnalités iOS restantes (PIP, Cast, téléchargements, widget, signature) | phases 3 et 4 |
 
 **Rien n'a été compilé sur cette machine** : elle est sous Linux, sans JDK, sans SDK Android et
@@ -204,7 +207,8 @@ C'est plus long qu'un MVP SwiftUI séparé, mais c'est la seule voie qui garde L
 - [x] Retirer `coil-network-okhttp` du common (fetcher Ktor/Darwin côté iOS).
 - [x] Lecteur `AVPlayer` + file d'attente + vidéo (couche `core/data`).
 - [x] Coquille `iosApp/` (XcodeGen) qui héberge `ComposeUIViewController`.
-- [ ] `MPNowPlayingInfoCenter` + `MPRemoteCommandCenter` pour l'écran verrouillé.
+- [x] `MPNowPlayingInfoCenter` + `MPRemoteCommandCenter` pour l'écran verrouillé.
+- [x] Audio background, interruptions d'appel et débranchement des écouteurs.
 - [ ] Crossfade/égaliseur (AVAudioEngine), PIP, Chromecast, QR caméra réels.
 - [ ] Critère de sortie : l'app se lance sur l'iPhone et lit un morceau.
 
@@ -239,9 +243,10 @@ Lancer « iOS IPA » depuis l'onglet Actions, puis télécharger l'artefact
 
 > **Pourquoi Debug et pas Release ?** Le link release de Kotlin/Native (LTO complet sur toute
 > l'app Compose) dépasse le tas de 4 Go et meurt en `OutOfMemoryError` dans
-> `DevirtualizationAnalysis` sur un runner macOS 7 Go. Le framework Debug exécute exactement le
-> même code, en plus gros et plus lent. Le passage en Release demandera un runner plus large
-> (`macos-15-large`) ou une réduction du périmètre linké.
+> `DevirtualizationAnalysis` sur un runner macOS 7 Go. Le workflow accepte maintenant une entrée
+> `Release` : il linke d'abord le framework seul, avec 5 Go de tas et sans Xcode en parallèle,
+> puis laisse la phase Xcode copier le framework déjà construit. Si ce link tient, la release
+> `v0.1.0` est le même build, strippé.
 
 Puis, sur ton PC (Windows ou Mac) ou depuis l'iPhone :
 

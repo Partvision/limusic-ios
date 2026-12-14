@@ -50,6 +50,15 @@ kotlin {
             baseName = "ComposeApp"
             isStatic = true
         }
+        // The whole-program devirtualization analysis needs more than 5 GB of heap on this app and
+        // dies with OutOfMemoryError on the 7 GB macOS CI runner. The phase only computes and logs
+        // the constraint graph; the later devirtualization pass builds its own, so the lean link
+        // (release CI only) trades that report for a build that fits.
+        if (providers.gradleProperty("limusic.leanReleaseLink").isPresent) {
+            target.binaries.all {
+                freeCompilerArgs += "-Xdisable-phases=DevirtualizationAnalysis"
+            }
+        }
     }
 
     sourceSets {
