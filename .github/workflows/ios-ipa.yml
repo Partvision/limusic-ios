@@ -28,7 +28,9 @@ jobs:
     # (iosArm64) from x86_64; only iosSimulatorArm64 needs Apple Silicon, and this job never
     # builds it. The extra RAM is what the Release whole-program link needs.
     runs-on: macos-15-intel
-    timeout-minutes: 90
+    # The lean Release link needs ~80 minutes on this runner (the whole-program LTO pass); the
+    # build, package and upload add ~8 more. 90 minutes cut it off seconds after the link finished.
+    timeout-minutes: 150
     env:
       CONFIGURATION: ${{ inputs.configuration }}
     steps:
@@ -62,9 +64,10 @@ jobs:
       # Release links the whole Compose app in one whole-program pass. On the old 7 GB arm64
       # runner that pass died with 5 GB of heap, and at 8 GB on this 14 GB runner the static
       # initializer call-graph phase still hit "GC overhead limit exceeded". The lean-release flag
-      # now skips that phase (and the report-only devirtualization analysis), and the link gets
-      # 10 GB of the machine's 14 GB. Doing the link first, alone, leaves room for LLVM; the build
-      # phase below then finds the framework up to date and only copies it into the app.
+      # skips that phase (and the report-only devirtualization analysis), and the link gets
+      # 10 GB of the machine's 14 GB; it now succeeds, in about 80 minutes. Doing the link first,
+      # alone, leaves room for LLVM; the build phase below then finds the framework up to date
+      # and only copies it into the app.
       - name: Link the release framework
         if: inputs.configuration == 'Release'
         run: |
