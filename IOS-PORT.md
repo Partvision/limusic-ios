@@ -24,7 +24,7 @@ Ce dossier contient le code de [limusic-android](https://github.com/SimoHypers/l
 | IPA non signée à sideloader | produite par la CI (`dist/Limusic-unsigned.ipa`) |
 | Écran verrouillé : `MPNowPlayingInfoCenter`, `MPRemoteCommandCenter`, interruptions, route | fait, validé sur l'iPhone |
 | Updater, `AppVisible` et polling | iOS lit les releases de ce dépôt, propose la nouvelle et ouvre la page de l'IPA (v0.1.2) |
-| Version publiée | `v0.1.1` (GitHub Releases, build Release) |
+| Version publiée | `v0.1.2` (GitHub Releases, build Release) |
 | Cohérence iOS : version lue depuis l'Info.plist, notes de version du dépôt iOS, capacités | fait |
 | Deep links `limusic://` (`CFBundleURLTypes` + `onOpenURL`) | fait |
 | Pré-résolution des deux pistes suivantes | fait |
@@ -181,7 +181,8 @@ Deux causes, toutes deux dans la couche iOS :
 ### Troisième constat : chaque piste faisait le double de sa durée
 
 Sur 0.1.1, une piste de 3:44 s'affichait à 7:28, le son s'arrêtait à la moitié de la barre et
-l'app continuait à « jouer » en silence jusqu'à la fausse fin. Les fichiers ne sont pas en cause :
+l'app continuait à « jouer » en silence jusqu'à la fausse fin (corrigé en 0.1.2). Les fichiers ne
+sont pas en cause :
 `ffprobe` et les atomes `mvhd`/`mdhd`/`tkhd`/`elst`/`sidx` du flux itag 140 donnent tous la bonne
 longueur. Mais AVFoundation lit ces MP4 fragmentés de googlevideo (`ftyp dash`, `sidx` en tête)
 comme deux fois plus longs, et ne notifie jamais la fin réelle.

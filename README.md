@@ -24,7 +24,7 @@ Android app's, the Android-only layers were replaced with iOS equivalents.
 
 ---
 
-> **Status: v0.1.1, early preview.** The app runs, signs in to YouTube Music, browses, searches,
+> **Status: v0.1.2, early preview.** The app runs, signs in to YouTube Music, browses, searches,
 > plays audio in the background and drives the lock screen, Control Center and headset buttons.
 > Several Android features are stubbed out on purpose (see the table below); this is a real port,
 > not a mock-up, but treat it as a daily driver you can lose on a bad day.
@@ -93,7 +93,6 @@ Since **v0.1.1** the IPA is a **Release** build (~30 MB IPA, ~113 MB installed),
 the lean whole-program options (devirtualization and static-initializer phases disabled, see
 `IOS-PORT.md` for the details). v0.1.0 was a Debug build (~44 MB IPA) while the Release link was
 still being solved; the app code is the same.
-
 ---
 
 ## Roadmap
@@ -123,8 +122,12 @@ still being solved; the app code is the same.
       backup rows this build hides
 
 **v0.1.2 — an update you can actually see**
-- [ ] When a newer release exists, the app says so on open and offers the IPA's download page
+- [x] When a newer release exists, the app says so on open and offers the IPA's download page
       (Settings → About → Check for updates works on iOS too)
+- [x] A track keeps its real length: AVFoundation read the fragmented googlevideo AAC as twice as
+      long, so the bar put "half" at the end of the audio and the clock ran on in silence
+- [x] A stall is detected on our own clock, not only through AVPlayer's notifications, and the
+      track is reloaded at the same second from a freshly signed URL
 
 **v0.2 — polish and the missing conveniences**
 - [ ] Download tracks for offline playback, using the same cache the queue already uses
