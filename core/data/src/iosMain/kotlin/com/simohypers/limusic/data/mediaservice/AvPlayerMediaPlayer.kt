@@ -600,8 +600,8 @@ internal class AvPlayerMediaPlayer(
      * entries that already carry their own URL (`http(s)://`, `file://`), which have no row to
      * invalidate and whose string must never be fed to the stream failure tracker.
      */
-    private fun formatCacheKey(item: GenericMediaItem): String? {
-        val raw = item.uri?.takeIf { it.isNotBlank() } ?: item.mediaId
+    private fun formatCacheKey(item: GenericMediaItem?): String? {
+        val raw = item?.uri?.takeIf { it.isNotBlank() } ?: item?.mediaId ?: return null
         if (raw.startsWith("http://") || raw.startsWith("https://") || raw.startsWith("file://")) return null
         return raw
     }
