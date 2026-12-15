@@ -67,6 +67,9 @@ jobs:
 
       - name: Build for the simulator
         run: |
+          # `generic/platform=iOS Simulator` asks for the standard simulator archs, which still
+          # include x86_64; Compose's resource sync only knows arm64 and fails the build on the
+          # arm64 runner (and an x86_64 slice is useless there anyway).
           xcodebuild \
             -project iosApp/Limusic.xcodeproj \
             -scheme Limusic \
@@ -74,6 +77,8 @@ jobs:
             -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
             build
 
       - name: Launch the app and wait for first composition
