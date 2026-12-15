@@ -24,7 +24,7 @@ Android app's, the Android-only layers were replaced with iOS equivalents.
 
 ---
 
-> **Status: v0.1.2, early preview.** The app runs, signs in to YouTube Music, browses, searches,
+> **Status: v0.2.0, early preview.** The app runs, signs in to YouTube Music, browses, searches,
 > plays audio in the background and drives the lock screen, Control Center and headset buttons.
 > Several Android features are stubbed out on purpose (see the table below); this is a real port,
 > not a mock-up, but treat it as a daily driver you can lose on a bad day.
@@ -135,18 +135,26 @@ still being solved; the app code is the same.
 - [x] A stall is detected on our own clock, not only through AVPlayer's notifications, and the
       track is reloaded at the same second from a freshly signed URL
 
-**v0.2 — polish and the missing conveniences**
+**v0.2 — downloads, routing and a proper equalizer**
 - [x] Download tracks for offline playback: the AAC stream the player already uses, written to
       `Documents/downloads/<videoId>.m4a` (`IosDownloadHandler`), played from disk by
       `AvPlayerMediaPlayer`; progress and pause come from the existing library header, and the
       library pass keeps the liked songs downloaded. Foreground only for now: iOS suspends the
       transfer when the app leaves, and an interrupted file starts over
+- [x] Every finished download gets a `<bytes>|<sha256>` receipt checked at launch; a truncated or
+      replaced file is dropped instead of played, and a file without a receipt is adopted. The
+      library stops at 4 GB, one track at 512 MB, and 512 MB always stay free on disk
+- [x] Ten-band equalizer with the stored AutoEq presets, preamp and a curve that follows the
+      slider: a portable C DSP on an `MTAudioProcessingTap`, re-attached to every `AVPlayerItem`
+- [x] AirPlay, Bluetooth and speaker routing from the player's output sheet, through Apple's route
+      picker
+- [x] Japanese lyrics romanized through `CFStringTokenizer` (contextual readings, not a table),
+      with the all-Han line rule and the Hepburn fixes shared with Android
 - [x] A smoke test in CI that launches the app in the Simulator and checks it composed
 - [x] `OSLog` diagnostics and crash reports
 
 **v0.3 — native features**
-- [ ] Equalizer, crossfade and loudness normalization through `AVAudioEngine`
-- [x] AirPlay, Bluetooth and speaker routing through Apple's route picker
+- [ ] Crossfade and loudness normalization through `AVAudioEngine`
 - [ ] Picture in picture and background video
 - [ ] Widget (WidgetKit), Siri/Shortcuts intents, CarPlay
 - [ ] Keychain for cookies and tokens, privacy manifest
