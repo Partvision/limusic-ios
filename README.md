@@ -63,7 +63,7 @@ Android app's, the Android-only layers were replaced with iOS equivalents.
 
 | Area | What to expect on iOS |
 |---|---|
-| **Downloads** | Audio-only, in AAC inside the app's Documents folder (no folder picker). Downloads run while the app is open: iOS suspends them in the background, and an interrupted one starts over. The Wi-Fi-only switch is hidden |
+| **Downloads** | Audio-only, in AAC inside the app's Documents folder (no folder picker). Downloads run while the app is open: iOS suspends them in the background, and an interrupted one starts over. Each file carries a `<bytes>\|<sha256>` receipt, checked at launch, so a truncated or replaced file is dropped instead of played. The library stops at 4 GB and always leaves 512 MB free. The Wi-Fi-only switch is hidden |
 | **Crossfade, loudness normalization** | Android does these inside ExoPlayer; AVPlayer has no audio graph to hook into, so the settings are hidden. Planned on top of `AVAudioEngine`. The equalizer is implemented, on an `MTAudioProcessingTap` |
 | **Chromecast** | Google Cast is not implemented. The player's output sheet shows Apple's own route picker instead, which hands the existing session to AirPlay, Bluetooth or the speaker |
 | **QR scanning** (joining a Listen Together room) | The camera sheet says the scanner is not available; type the room code instead |

@@ -271,6 +271,15 @@ fichier a disparu. `checkIsRestoring()` réconcilie aussi le dossier au lancemen
 abandonnés sont supprimés et les lignes restées en « téléchargement » repassent à
 « non téléchargé ».
 
+Chaque fichier terminé a un reçu `Documents/downloads/<videoId>.receipt` de la forme
+`<octets>|<sha256>`, écrit pendant que les octets passaient (le hachage ne coûte donc rien). Au
+lancement, les reçus sont vérifiés : un fichier dont la taille ou l'empreinte ne correspond plus est
+supprimé et sa ligne repasse à « non téléchargé », et un fichier sans reçu (téléchargé avant cette
+version, ou copié à la main) est adopté plutôt qu'effacé. Les bornes sont dans
+`core/common/.../OfflineDownloads.kt`, testables sans appareil : identifiant sûr pour un nom de
+fichier, 512 Mo par piste, 4 Go de bibliothèque et 512 Mo toujours libres sur le disque. Un flux dont
+la longueur annoncée n'est pas arrivée en entier échoue au lieu de laisser une demi-chanson.
+
 Limites de ce premier lot, écrites dans le README : téléchargement seulement quand l'app est au
 premier plan (pas de `URLSession` d'arrière-plan), pas de choix de dossier, pas de verrou Wi-Fi,
 pas de reprise d'un `.part` interrompu, et audio uniquement (une vidéo n'est pas téléchargée).

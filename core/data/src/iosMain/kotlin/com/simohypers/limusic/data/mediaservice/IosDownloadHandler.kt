@@ -1,5 +1,10 @@
 package com.simohypers.limusic.data.mediaservice
 
+import com.simohypers.limusic.common.OFFLINE_FILE_LIMIT
+import com.simohypers.limusic.common.OFFLINE_FREE_RESERVE
+import com.simohypers.limusic.common.canReserveOffline
+import com.simohypers.limusic.common.isCompleteTransfer
+import com.simohypers.limusic.common.isSafeOfflineId
 import com.simohypers.limusic.data.download.IosDownloads
 import com.simohypers.limusic.domain.data.entities.DownloadState
 import com.simohypers.limusic.domain.data.entities.SongEntity
@@ -36,6 +41,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.io.readByteArray
 import kotlin.concurrent.Volatile
 import okio.FileSystem
+import okio.HashingSink
 import okio.Path.Companion.toPath
 import okio.buffer
 import okio.use
@@ -87,6 +93,13 @@ internal class IosDownloadHandler(
                 .filter { song ->
                     val reason = PlaybackRefusals.reasonFor(song.videoId)
                     when {
+                        // The id becomes a file name; one that could escape the downloads folder is
+                        // refused here rather than trusted by four different path builders.
+                        !isSafeOfflineId(song.videoId) -> {
+                            Logger.w("Download", "refusing unsafe id")
+                            refused += song.videoId
+                            false
+                        }
                         song.videoId in PlaybackRefusals.refusedDownloads.value || reason != null -> {
                             refused += song.videoId
                             false
@@ -176,8 +189,14 @@ internal class IosDownloadHandler(
     override fun resumeLeftovers() {
         scope.launch {
             IosDownloads.cleanPartials()
-            val completed = IosDownloads.completedIds()
+            // Receipts are checked here and not on every play: a file that was truncated or
+            // replaced is removed once, at launch, and its row goes back to not downloaded.
+            val (completed, dropped) = IosDownloads.verifyAll()
             songRepository.reconcileDownloads(active = emptyList(), completed = completed)
+            if (dropped.isNotEmpty()) {
+                songRepository.updateDownloadStates(dropped, DownloadState.STATE_NOT_DOWNLOADED)
+                Logger.w("Download", "${dropped.size} download(s) failed their receipt and were removed")
+            }
             Logger.i("Download", "${completed.size} track(s) already on disk")
         }
     }
@@ -222,6 +241,12 @@ internal class IosDownloadHandler(
             val downloadUrl = url.substringBefore("&range=")
             val part = IosDownloads.partPath(videoId).toPath()
             var received = 0L
+            var digest = ""
+            // Both numbers are read before writing: the library ceiling and the free-space
+            // reserve have to be decided on, not discovered when the disk fills.
+            val used = IosDownloads.totalBytes()
+            val free = IosDownloads.freeBytes()
+            if (free < OFFLINE_FREE_RESERVE) throw IllegalStateException("storage: less than the reserve is free")
             http
                 .prepareGet(downloadUrl) {
                     header(HttpHeaders.UserAgent, DOWNLOAD_USER_AGENT)
@@ -231,24 +256,43 @@ internal class IosDownloadHandler(
                         throw IllegalStateException("HTTP ${response.status.value}")
                     }
                     val total = response.headers[HttpHeaders.ContentLength]?.toLongOrNull() ?: 0L
+                    // A server that declares the size is held to it; a chunked response has no
+                    // size to reserve against, so the per-track cap is enforced while streaming.
+                    if (total > 0L && !canReserveOffline(total, used, free)) {
+                        throw IllegalStateException("storage: $total bytes does not fit")
+                    }
                     val channel = response.bodyAsChannel()
-                    FileSystem.SYSTEM.sink(part).buffer().use { sink ->
+                    // Hashing as the bytes go past costs nothing and is what the receipt records.
+                    val hashing = HashingSink.sha256(FileSystem.SYSTEM.sink(part))
+                    val sink = hashing.buffer()
+                    try {
                         while (!channel.isClosedForRead) {
                             val packet = channel.readRemaining(DOWNLOAD_BUFFER_BYTES)
                             while (!packet.exhausted()) {
                                 val bytes = packet.readByteArray()
-                                sink.write(bytes)
                                 received += bytes.size
                                 if (total > 0L) {
+                                    if (received > total) throw IllegalStateException("stream longer than declared")
                                     _queue.update { it.copy(progress = (received.toFloat() / total).coerceIn(0f, 1f)) }
+                                } else if (received > OFFLINE_FILE_LIMIT) {
+                                    throw IllegalStateException("stream exceeds the per-track limit")
                                 }
+                                sink.write(bytes)
                             }
                         }
+                        sink.flush()
+                    } finally {
+                        sink.close()
+                    }
+                    digest = hashing.hash.hex()
+                    // A body that ends cleanly but early looks exactly like a finished download.
+                    if (total > 0L && !isCompleteTransfer(total, received)) {
+                        throw IllegalStateException("truncated: $received of $total bytes")
                     }
                 }
             if (received <= 0L) throw IllegalStateException("empty stream")
 
-            IosDownloads.finish(videoId)
+            IosDownloads.finish(videoId, received, digest)
             if (mutex.withLock { cancelled.remove(videoId) }) {
                 IosDownloads.delete(videoId)
                 songRepository.updateDownloadState(videoId, DownloadState.STATE_NOT_DOWNLOADED)
@@ -256,7 +300,7 @@ internal class IosDownloadHandler(
             }
             songRepository.updateDownloadState(videoId, DownloadState.STATE_DOWNLOADED)
             _queue.update { it.copy(done = it.done + 1, progress = 0f) }
-            Logger.i("Download", "saved $videoId, ${received / 1024} KB")
+            Logger.i("Download", "saved $videoId, ${received / 1024} KB, sha256 ${digest.take(12)}")
         } catch (c: CancellationException) {
             runCatching { FileSystem.SYSTEM.delete(IosDownloads.partPath(videoId).toPath(), mustExist = false) }
             throw c
