@@ -1,13 +1,12 @@
 package com.simohypers.limusic.expect
 
 /**
- * None of these exist in the iOS port yet. Playback runs on a plain `AVPlayer`, which has no
- * download cache, no audio graph to hang an equalizer or loudness stage on, and no crossfade;
- * downloads would need `URLSession` plus the offline player, and backups need an archive of the
- * iOS database and caches. They are the roadmap's features, not this build's.
+ * iOS runs on a plain `AVPlayer`, which has no audio graph to hang an equalizer or loudness stage
+ * on and no crossfade. Downloads are an app-level file download played back from disk; backups and
+ * the storage breakdown still need an archive and per-app storage numbers.
  */
 actual object PlatformCapabilities {
-    actual val downloads: Boolean = false
+    actual val downloads: Boolean = true
     actual val equalizer: Boolean = false
     actual val crossfade: Boolean = false
     actual val volumeNormalization: Boolean = false

@@ -1497,49 +1497,53 @@ fun SettingScreen(
                         if (PlatformCapabilities.downloads) {
 
                             SettingGroup(title = stringResource(Res.string.settings_downloads)) {
-                                val appStorage = stringResource(Res.string.download_location_app)
-                                SettingItem(
-                                    title = stringResource(Res.string.download_location),
-                                    navigates = true,
-                                    value =
-                                        if (audioFilesRemaining > 0) {
-                                            stringResource(Res.string.download_location_moving, audioFilesRemaining)
-                                        } else {
-                                            audioFilesFolder?.let { audioFilesFolderName(it) } ?: appStorage
+                                // iOS keeps downloads in the app's Documents folder: there is no
+                                // folder to pick, and no Wi-Fi-only gate in the download engine yet.
+                                if (getPlatform() == Platform.Android) {
+                                    val appStorage = stringResource(Res.string.download_location_app)
+                                    SettingItem(
+                                        title = stringResource(Res.string.download_location),
+                                        navigates = true,
+                                        value =
+                                            if (audioFilesRemaining > 0) {
+                                                stringResource(Res.string.download_location_moving, audioFilesRemaining)
+                                            } else {
+                                                audioFilesFolder?.let { audioFilesFolderName(it) } ?: appStorage
+                                            },
+                                        onClick = {
+                                            viewModel.setAlertData(
+                                                SettingAlertState(
+                                                    title = runBlocking { getString(Res.string.download_location) },
+                                                    message = runBlocking { getString(Res.string.download_location_message) },
+                                                    selectOne =
+                                                        SettingAlertState.SelectData(
+                                                            listSelect =
+                                                                listOf(
+                                                                    (audioFilesFolder == null) to appStorage,
+                                                                    (audioFilesFolder != null) to runBlocking { getString(Res.string.download_location_folder) },
+                                                                ),
+                                                        ),
+                                                    // The folder choice always opens the picker, so it also changes the folder.
+                                                    confirm =
+                                                        runBlocking { getString(Res.string.change) } to { state ->
+                                                            if (state.selectOne?.getSelected() != appStorage) {
+                                                                audioFilesPicker.launch()
+                                                            } else if (audioFilesFolder != null) {
+                                                                viewModel.setAudioFilesFolder(null)
+                                                            }
+                                                        },
+                                                    dismiss = runBlocking { getString(Res.string.cancel) },
+                                                ),
+                                            )
                                         },
-                                    onClick = {
-                                        viewModel.setAlertData(
-                                            SettingAlertState(
-                                                title = runBlocking { getString(Res.string.download_location) },
-                                                message = runBlocking { getString(Res.string.download_location_message) },
-                                                selectOne =
-                                                    SettingAlertState.SelectData(
-                                                        listSelect =
-                                                            listOf(
-                                                                (audioFilesFolder == null) to appStorage,
-                                                                (audioFilesFolder != null) to runBlocking { getString(Res.string.download_location_folder) },
-                                                            ),
-                                                    ),
-                                                // The folder choice always opens the picker, so it also changes the folder.
-                                                confirm =
-                                                    runBlocking { getString(Res.string.change) } to { state ->
-                                                        if (state.selectOne?.getSelected() != appStorage) {
-                                                            audioFilesPicker.launch()
-                                                        } else if (audioFilesFolder != null) {
-                                                            viewModel.setAudioFilesFolder(null)
-                                                        }
-                                                    },
-                                                dismiss = runBlocking { getString(Res.string.cancel) },
-                                            ),
-                                        )
-                                    },
-                                )
-                                SettingItem(
-                                    title = stringResource(Res.string.download_wifi_only),
-                                    subtitle = stringResource(Res.string.download_wifi_only_description),
-                                    smallSubtitle = true,
-                                    switch = (downloadWifiOnly to { viewModel.setDownloadWifiOnly(it) }),
-                                )
+                                    )
+                                    SettingItem(
+                                        title = stringResource(Res.string.download_wifi_only),
+                                        subtitle = stringResource(Res.string.download_wifi_only_description),
+                                        smallSubtitle = true,
+                                        switch = (downloadWifiOnly to { viewModel.setDownloadWifiOnly(it) }),
+                                    )
+                                }
                                 SettingItem(
                                     title = stringResource(Res.string.download_liked),
                                     subtitle = stringResource(Res.string.download_liked_description),
@@ -1548,6 +1552,7 @@ fun SettingScreen(
                                 )
                             }
                         }
+
                         if (PlatformCapabilities.storageStats) {
                             SettingGroup(title = stringResource(Res.string.storage)) {
                                 SettingItem(
@@ -1881,7 +1886,7 @@ fun SettingScreen(
                                 Text(stringResource(Res.string.import_data_intro), style = typo().bodySmall)
                             },
                         ) {
-                            if (PlatformCapabilities.downloads) {
+                            if (PlatformCapabilities.downloads && PlatformCapabilities.backupRestore) {
                                 SettingItem(
                                     title = stringResource(Res.string.backup_downloaded),
                                     subtitle = stringResource(Res.string.backup_downloaded_description),

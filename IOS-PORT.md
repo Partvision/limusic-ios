@@ -29,7 +29,8 @@ Ce dossier contient le code de [limusic-android](https://github.com/SimoHypers/l
 | Cohérence iOS : version lue depuis l'Info.plist, notes de version du dépôt iOS, capacités | fait |
 | Deep links `limusic://` (`CFBundleURLTypes` + `onOpenURL`) | fait |
 | Pré-résolution des deux pistes suivantes | fait |
-| Fonctionnalités iOS restantes (PIP, Cast, téléchargements, widget, signature) | phases 3 et 4 |
+| Téléchargements hors ligne : AAC dans `Documents/downloads`, lecture locale, réconciliation au lancement | fait, à valider sur l'iPhone |
+| Fonctionnalités iOS restantes (PIP, Cast, widget, signature) | phases 3 et 4 |
 
 La machine de développement reste sous Linux, sans JDK ni Xcode : chaque étape est vérifiée par
 les workflows GitHub (`ios-foundation` pour les klibs, `ios-ipa` pour l'IPA), puis sur l'iPhone
@@ -154,7 +155,8 @@ sans passer par notre code de démarrage.
 Deuxième crash latent trouvé dans la foulée : `SharedViewModel` demande `CacheRepository`, liaison
 Koin déclarée uniquement dans le module Android `core/media/media3`, et `DownloadHandler` manquait
 aussi (injecté paresseusement par plusieurs écrans). Corrigé par des `actual` iOS honnêtes
-(`IosCacheRepository` répond 0, `IosDownloadHandler` refuse les téléchargements), et par un traçage
+(`IosCacheRepository` répond 0, `IosDownloadHandler` refuse les téléchargements — les deux sont
+depuis remplacés par le cache et le moteur de téléchargement réels), et par un traçage
 de démarrage : chaque étape écrit `Documents/logs/boot.log` de façon synchrone, et un échec de
 démarrage affiche l'exception à l'écran au lieu de quitter.
 
@@ -226,8 +228,9 @@ C'est plus long qu'un MVP SwiftUI séparé, mais c'est la seule voie qui garde L
 - [x] Coquille `iosApp/` (XcodeGen) qui héberge `ComposeUIViewController`.
 - [x] `MPNowPlayingInfoCenter` + `MPRemoteCommandCenter` pour l'écran verrouillé.
 - [x] Audio background, interruptions d'appel et débranchement des écouteurs.
-- [x] `PlatformCapabilities` : les réglages Android-only (téléchargements, égaliseur, crossfade,
-      normalisation, stockage, sauvegarde) sont masqués sur iOS au lieu d'échouer.
+- [x] `PlatformCapabilities` : les réglages Android-only (égaliseur, crossfade, normalisation,
+      stockage, sauvegarde) sont masqués sur iOS au lieu d'échouer ; `downloads` est passé à `true`
+      avec le moteur de la phase 3.
 - [x] Version affichée lue depuis `CFBundleShortVersionString` (`MARKETING_VERSION`), « What's new »
       branché sur `exlgame/limusic-ios`.
 - [x] Deep links `limusic://` : `CFBundleURLTypes` dans l'Info.plist, `onOpenURL` côté SwiftUI,
@@ -248,9 +251,26 @@ C'est plus long qu'un MVP SwiftUI séparé, mais c'est la seule voie qui garde L
 - [x] Critère de sortie : l'app se lance sur l'iPhone et lit un morceau.
 
 ### Phase 3 — Le reste
-- [ ] Téléchargements hors ligne, sauvegarde/restauration, partage d'images.
+- [x] Téléchargements hors ligne (`IosDownloadHandler`), lecture locale et réconciliation au
+      lancement.
+- [ ] Sauvegarde/restauration, partage d'images.
 - [ ] Widget WidgetKit, CarPlay (optionnel, entitlement Apple).
 - [ ] Signature, icônes, TestFlight.
+
+Le moteur de téléchargement iOS vit dans `core/data/src/iosMain/.../IosDownloadHandler.kt` et
+`download/IosDownloads.kt`. Il résout l'URL avec le même `StreamRepository` que le lecteur
+(`isDownloading = true`, donc la variante AAC que `StreamRepositoryImpl` choisit déjà pour
+AVPlayer), l'écrit dans un `.part` puis le renomme en `Documents/downloads/<videoId>.m4a` (exclu
+de la sauvegarde iCloud) et met à jour la ligne `song`. `AvPlayerMediaPlayer.resolveUri` préfère
+cet fichier à toute URL ; `IosCacheRepository` répond avec ces mêmes fichiers, ce qui donne la
+taille pour l'onglet Bibliothèque et permet à `checkIsRestoring()` de repérer une ligne dont le
+fichier a disparu. `checkIsRestoring()` réconcilie aussi le dossier au lancement : les `.part`
+abandonnés sont supprimés et les lignes restées en « téléchargement » repassent à
+« non téléchargé ».
+
+Limites de ce premier lot, écrites dans le README : téléchargement seulement quand l'app est au
+premier plan (pas de `URLSession` d'arrière-plan), pas de choix de dossier, pas de verrou Wi-Fi,
+pas de reprise d'un `.part` interrompu, et audio uniquement (une vidéo n'est pas téléchargée).
 
 ### Phase 4 — Distribution
 - [ ] IPA non signé via CI → signature Sideloadly/AltStore (§5).

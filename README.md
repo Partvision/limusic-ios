@@ -51,13 +51,15 @@ Android app's, the Android-only layers were replaced with iOS equivalents.
   corner roundness, light and dark
 - **Last.fm scrobbling** with live preview and title-cleaning rules
 - **Playback speed**, sleep timer with fade-out, seek and volume from the system UI
+- **Offline downloads**: songs, albums, playlists and the liked-songs library saved as AAC files
+  in the app's own folder and played from disk with no network
 - **Listen Together** rooms and **Play Anywhere** device linking, shared with the desktop app
 
 **Shipped but iOS-limited**
 
 | Area | What to expect on iOS |
 |---|---|
-| **Downloads** | Hidden in this build: no offline cache or offline player yet, so the download buttons and settings are not shown. Streaming only for now |
+| **Downloads** | Audio-only, in AAC inside the app's Documents folder (no folder picker). Downloads run while the app is open: iOS suspends them in the background, and an interrupted one starts over. The Wi-Fi-only switch is hidden |
 | **Equalizer, crossfade, loudness normalization** | Android does these inside ExoPlayer; AVPlayer has no audio graph to hook into, so the settings are hidden. Planned on top of `AVAudioEngine` |
 | **Chromecast** | Not implemented. Apple's path is AirPlay, which is on the roadmap |
 | **QR scanning** (joining a Listen Together room) | The camera sheet says the scanner is not available; type the room code instead |
@@ -130,7 +132,11 @@ still being solved; the app code is the same.
       track is reloaded at the same second from a freshly signed URL
 
 **v0.2 — polish and the missing conveniences**
-- [ ] Download tracks for offline playback, using the same cache the queue already uses
+- [x] Download tracks for offline playback: the AAC stream the player already uses, written to
+      `Documents/downloads/<videoId>.m4a` (`IosDownloadHandler`), played from disk by
+      `AvPlayerMediaPlayer`; progress and pause come from the existing library header, and the
+      library pass keeps the liked songs downloaded. Foreground only for now: iOS suspends the
+      transfer when the app leaves, and an interrupted file starts over
 - [x] A smoke test in CI that launches the app in the Simulator and checks it composed
 - [x] `OSLog` diagnostics and crash reports
 
@@ -175,10 +181,12 @@ Limusic for iOS is meant to grow with the people using it, not stay a one-person
   client needs them. Nothing goes through a third-party server.
 - **iOS substitutes**, in `*iosMain` source sets: `AVPlayer` + `AVAudioSession` for playback,
   `MPNowPlayingInfoCenter`/`MPRemoteCommandCenter` for the lock screen, NSURLSession/Ktor Darwin
-  for networking, Room's KMP driver for storage, Coil with the Ktor fetcher for artwork.
+  for networking, `IosDownloadHandler` + `URLSession`-backed Ktor for offline files, Room's KMP
+  driver for storage, Coil with the Ktor fetcher for artwork.
 - **The queue stays platform-neutral.** Items carry a `videoId`; the iOS player resolves it to a
   signed URL just before loading, prefers AAC in MP4 (AVPlayer has no WebM demuxer) and reuses a
-  cached format row until it expires.
+  cached format row until it expires. A downloaded track short-circuits that lookup: the file on
+  disk always wins, even when its format row has expired.
 
 Repository layout for the iOS side:
 

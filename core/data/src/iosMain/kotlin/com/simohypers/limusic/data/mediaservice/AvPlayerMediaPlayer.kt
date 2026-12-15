@@ -1,6 +1,7 @@
 package com.simohypers.limusic.data.mediaservice
 
 import com.simohypers.limusic.common.MERGING_DATA_TYPE
+import com.simohypers.limusic.data.download.IosDownloads
 import com.simohypers.limusic.domain.data.entities.NewFormatEntity
 import com.simohypers.limusic.domain.data.player.GenericCastState
 import com.simohypers.limusic.domain.data.player.GenericMediaItem
@@ -661,6 +662,16 @@ internal class AvPlayerMediaPlayer(
         val videoId = raw.removePrefix(MERGING_DATA_TYPE.VIDEO)
         val cacheKey = if (isVideo) "${MERGING_DATA_TYPE.VIDEO}$videoId" else videoId
         val cached = streamRepository.getNewFormat(cacheKey).firstOrNull()
+
+        // A downloaded track never touches the network, even when its format row has expired.
+        if (!isVideo) {
+            val local = IosDownloads.fileFor(videoId)
+            if (local != null) {
+                Logger.i("AvPlayer", "local file for $videoId")
+                return ResolvedStream(local, cached?.durationMs() ?: 0L)
+            }
+        }
+
         val cachedUrl = if (isVideo) cached?.videoUrl else cached?.audioUrl
         if (cached != null && cachedUrl != null && cached.expiredTime > now()) {
             Logger.d("AvPlayer", "cached stream for $videoId (itag ${cached.itag})")

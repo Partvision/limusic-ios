@@ -58,6 +58,9 @@ kotlin {
                 // Kotlinx serialization
                 implementation(libs.kotlinx.serialization.json)
 
+                // HTTP for the iOS download engine; the scrapers keep their own client.
+                implementation(libs.ktor.client.core)
+
                 // DataStore
                 implementation(libs.datastore.preferences)
 
@@ -85,6 +88,12 @@ kotlin {
                 implementation(libs.koin.android)
                 implementation(projects.media3)
                 implementation(libs.room.ktx)
+            }
+        }
+
+        iosMain {
+            dependencies {
+                implementation(libs.ktor.client.darwin)
             }
         }
 
