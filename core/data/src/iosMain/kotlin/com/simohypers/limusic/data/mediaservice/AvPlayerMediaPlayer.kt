@@ -95,6 +95,16 @@ private const val PRE_RESOLVE_AHEAD = 2
 private const val WATCHDOG_INTERVAL_MS = 500L
 private const val STALL_AFTER_MS = 4_000L
 
+/**
+ * How long an item that has never produced a sample may sit at 0 ms before it counts as stalled.
+ *
+ * A freshly created `AVPlayerItem` takes a variable time to answer: the URL round trip, the first
+ * moov atom, the first samples. On a phone that can take several seconds, and AVPlayer usually
+ * posts a playback-stalled notification meanwhile. Flagging that as a dead stream reloaded the
+ * track five seconds in, then blamed the extractor for the stream that had never failed.
+ */
+private const val STARTUP_STALL_AFTER_MS = 12_000L
+
 /** Uninterrupted sound for this long clears the retry budget from an earlier recovery. */
 private const val HEALTHY_AFTER_MS = 10_000L
 
@@ -190,6 +200,12 @@ internal class AvPlayerMediaPlayer(
     private var progressPositionMs = 0L
     private var progressMark = TimeSource.Monotonic.markNow()
     private var healthyMark: TimeMark? = null
+
+    /**
+     * Whether the current item has produced sound at all. A new item starts at 0 ms and stays
+     * there while it buffers, which is not a stall; only an item that played and then stopped is.
+     */
+    private var itemHasPlayed = false
 
     /** Where the track should start once its URL is resolved; also holds a seek made meanwhile. */
     private var pendingPositionMs = 0L
@@ -753,6 +769,7 @@ internal class AvPlayerMediaPlayer(
         progressPositionMs = pendingPositionMs
         progressMark = TimeSource.Monotonic.markNow()
         healthyMark = null
+        itemHasPlayed = false
         reportedFailure = false
 
         // A position saved while the item declared twice its length can sit past the real end.
@@ -839,6 +856,9 @@ internal class AvPlayerMediaPlayer(
             ) {
                 if (playerItem !== item || stopped || !_playWhenReady) return@addObserverForName
                 Logger.w("AvPlayer", "AVFoundation reports a stall at ${currentPosition}ms")
+                // Early in an item's life AVPlayer posts this while it buffers the first samples.
+                // That is not a dead stream: the watchdog owns the startup window.
+                if (!itemHasPlayed) return@addObserverForName
                 if (progressMark.elapsedNow() >= 1.seconds) tryRecover("stalled")
             }
     }
@@ -923,6 +943,7 @@ internal class AvPlayerMediaPlayer(
         val playing = control == AVPlayerTimeControlStatusPlaying
         val position = currentPosition
         if (playing) lastKnownPositionMs = position
+        if (position > 0L) itemHasPlayed = true
         if (control != lastTimeControlStatus) {
             lastTimeControlStatus = control
             // Every commanded and uncommanded stop passes through here: an item that ends early,
@@ -961,20 +982,22 @@ internal class AvPlayerMediaPlayer(
             progressMark = TimeSource.Monotonic.markNow()
         }
         val sinceProgressMs = progressMark.elapsedNow().inWholeMilliseconds
+        val stallWindowMs = if (itemHasPlayed) STALL_AFTER_MS else STARTUP_STALL_AFTER_MS
 
         // Sound is wanted, the item is loaded, and the clock has stopped short of the end: that
         // is the "song stops halfway" state. AVPlayer waits instead of failing, so reload the
-        // item at the same second with a freshly signed URL.
+        // item at the same second with a freshly signed URL. An item that never started gets the
+        // longer [STARTUP_STALL_AFTER_MS] window: buffering is not a dead stream.
         val stalled =
             _playWhenReady &&
                 item.status == AVPlayerItemStatusReadyToPlay &&
                 lastDuration > 0L &&
                 position < lastDuration - STALL_MIN_REMAINING_MS &&
-                sinceProgressMs >= STALL_AFTER_MS
+                sinceProgressMs >= stallWindowMs
         if (stalled) {
             healthyMark = null
             if (recoveryAttempts < MAX_STALL_RECOVERIES) {
-                if (resolveJob?.isActive != true) tryRecover("stalled")
+                if (resolveJob?.isActive != true) tryRecover(if (itemHasPlayed) "stalled" else "never started")
             } else if (!stallReported) {
                 // Out of retries and the clock still is not moving: report it so the queue moves on.
                 stallReported = true
@@ -1016,6 +1039,8 @@ internal class AvPlayerMediaPlayer(
         val at = maxOf(currentPosition, lastKnownPositionMs)
         if (lastDuration > 0L && at >= lastDuration - STALL_MIN_REMAINING_MS) return false
         val item = currentMediaItem ?: return false
+        // Nothing was ever heard: the URL may simply be stale, and its client has not failed yet.
+        val neverPlayed = !itemHasPlayed && at <= 0L
         recoveryAttempts++
         pendingPositionMs = at
         progressPositionMs = at
@@ -1039,8 +1064,18 @@ internal class AvPlayerMediaPlayer(
             scope.launch {
                 try {
                     // Invalidate (and await it) before resolving: otherwise the cached row is still
-                    // fresh and resolveUri hands back the very URL that just died.
-                    formatCacheKey(item)?.let { key -> runCatching { streamRepository.invalidateFormat(key) } }
+                    // fresh and resolveUri hands back the very URL that just died. A stream that
+                    // never produced a sample only loses its URL: banning its client on the first
+                    // retry would leave the next resolve with fewer clients, or none.
+                    formatCacheKey(item)?.let { key ->
+                        runCatching {
+                            if (neverPlayed && recoveryAttempts == 1) {
+                                streamRepository.expireFormat(key)
+                            } else {
+                                streamRepository.invalidateFormat(key)
+                            }
+                        }
+                    }
                     val resolved =
                         try {
                             resolveUri(item)

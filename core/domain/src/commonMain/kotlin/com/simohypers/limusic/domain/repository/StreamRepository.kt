@@ -47,6 +47,16 @@ interface StreamRepository {
     suspend fun invalidateFormat(videoId: String)
 
     /**
+     * Drops the cached URL of [videoId] without blaming the client that served it.
+     *
+     * [invalidateFormat] means "this stream died in the player": it also keeps the extractor away
+     * from that video for half an hour. An item that never produced a single sample is not that
+     * case — a slow start or a stale URL is not proof the client is broken — so the retry asks the
+     * same client again with a freshly signed URL instead of banning it.
+     */
+    suspend fun expireFormat(videoId: String)
+
+    /**
      * Which client produced this video's stream, for the info sheet: this run's resolve, else what
      * [streamUrl] (the saved URL it plays from) names. Null when neither says.
      */

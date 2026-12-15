@@ -343,6 +343,15 @@ internal class StreamRepositoryImpl(
     override suspend fun invalidateFormat(videoId: String) {
         // Every caller is a stream that just failed: the player's retry, or the cast receiver's.
         youTube.markStreamFailed(videoId.removePrefix(MERGING_DATA_TYPE.VIDEO))
+        expireCachedFormat(videoId)
+    }
+
+    override suspend fun expireFormat(videoId: String) {
+        // The URL is stale or wrong, but the client that served it is not on trial.
+        expireCachedFormat(videoId)
+    }
+
+    private suspend fun expireCachedFormat(videoId: String) {
         withContext(Dispatchers.IO) {
             localDataSource.getNewFormat(videoId)?.let { format ->
                 Logger.d("Stream", "Invalidating cached format for $videoId")
