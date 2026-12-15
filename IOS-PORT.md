@@ -31,7 +31,8 @@ Ce dossier contient le code de [limusic-android](https://github.com/SimoHypers/l
 | Pré-résolution des deux pistes suivantes | fait |
 | Téléchargements hors ligne : AAC dans `Documents/downloads`, lecture locale, réconciliation au lancement | fait, à valider sur l'iPhone |
 | Égaliseur dix bandes : DSP C portable, `MTAudioProcessingTap` par item, presets AutoEq communs | fait, à valider à l'oreille |
-| Fonctionnalités iOS restantes (PIP, Cast, widget, signature) | phases 3 et 4 |
+| Sortie audio : picker AirPlay/Bluetooth/speaker d'Apple dans la feuille de sortie | fait |
+| Fonctionnalités iOS restantes (PIP, Cast Google, widget, signature) | phases 3 et 4 |
 
 La machine de développement reste sous Linux, sans JDK ni Xcode : chaque étape est vérifiée par
 les workflows GitHub (`ios-foundation` pour les klibs, `ios-ipa` pour l'IPA), puis sur l'iPhone

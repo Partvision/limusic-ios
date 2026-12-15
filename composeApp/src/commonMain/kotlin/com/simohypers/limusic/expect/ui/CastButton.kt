@@ -7,8 +7,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 
 /**
- * Cast button. Renders nothing on platforms without Cast, when the device has no Google Play
- * services, or when no Cast receiver is reachable on the network.
+ * Platform route button: Google Cast on Android, Apple's audio route picker on iOS. Renders
+ * nothing on platforms without either, when the device has no Google Play services, or when no
+ * Cast receiver is reachable on the network; the iOS picker stays available without a receiver so
+ * the system can manage discovery.
  *
  * [tint] colours the icon — callers flip it to signal an active Cast session.
  */

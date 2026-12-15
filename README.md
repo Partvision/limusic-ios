@@ -52,6 +52,7 @@ Android app's, the Android-only layers were replaced with iOS equivalents.
 - **Last.fm scrobbling** with live preview and title-cleaning rules
 - **Ten-band equalizer** with the stored AutoEq presets, preamp and a curve that follows the slider
   while the track plays
+- **AirPlay, Bluetooth and speaker routing** from the player's output sheet, through Apple's route picker
 - **Playback speed**, sleep timer with fade-out, seek and volume from the system UI
 - **Offline downloads**: songs, albums, playlists and the liked-songs library saved as AAC files
   in the app's own folder and played from disk with no network
@@ -63,7 +64,7 @@ Android app's, the Android-only layers were replaced with iOS equivalents.
 |---|---|
 | **Downloads** | Audio-only, in AAC inside the app's Documents folder (no folder picker). Downloads run while the app is open: iOS suspends them in the background, and an interrupted one starts over. The Wi-Fi-only switch is hidden |
 | **Crossfade, loudness normalization** | Android does these inside ExoPlayer; AVPlayer has no audio graph to hook into, so the settings are hidden. Planned on top of `AVAudioEngine`. The equalizer is implemented, on an `MTAudioProcessingTap` |
-| **Chromecast** | Not implemented. Apple's path is AirPlay, which is on the roadmap |
+| **Chromecast** | Google Cast is not implemented. The player's output sheet shows Apple's own route picker instead, which hands the existing session to AirPlay, Bluetooth or the speaker |
 | **QR scanning** (joining a Listen Together room) | The camera sheet says the scanner is not available; type the room code instead |
 | **Backup / restore, storage stats** | The archive and the storage numbers are Android file formats; the settings are hidden rather than writing a broken backup |
 | **Discord Rich Presence** | The OAuth redirect now returns to the app through its `limusic://` handler; the presence gateway itself is untested on iOS |
@@ -144,7 +145,8 @@ still being solved; the app code is the same.
 
 **v0.3 — native features**
 - [ ] Equalizer, crossfade and loudness normalization through `AVAudioEngine`
-- [ ] AirPlay, picture in picture and background video
+- [x] AirPlay, Bluetooth and speaker routing through Apple's route picker
+- [ ] Picture in picture and background video
 - [ ] Widget (WidgetKit), Siri/Shortcuts intents, CarPlay
 - [ ] Keychain for cookies and tokens, privacy manifest
 

@@ -650,6 +650,7 @@
     <string name="not_available_while_casting">Not available while casting</string>
     <string name="audio_output">Audio output</string>
     <string name="audio_output_playing_here">Playing here</string>
+    <string name="audio_output_route">AirPlay &amp; Bluetooth</string>
     <string name="audio_output_cast">Cast</string>
     <string name="audio_output_system_default">System default</string>
     <string name="audio_output_wired">Wired headphones</string>
