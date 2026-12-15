@@ -23,7 +23,7 @@ object LyricsRomanizer {
         if (line.isBlank() || enabled.isEmpty()) return null
 
         val romanized =
-            when (detectScript(line)) {
+            when (romanizationScript(line, enabled)) {
                 LineScript.LATIN -> null
 
                 LineScript.JAPANESE ->
@@ -50,5 +50,30 @@ object LyricsRomanizer {
         // A line of pure punctuation, or one whose script has no mapping, comes back unchanged.
         // Showing it under the original would just print the same thing twice.
         return romanized.takeIf { it.isNotBlank() && it != line }
+    }
+}
+
+/**
+ * The script to romanize [line] as, which is not always the script it is written in.
+ *
+ * Han-only text is genuinely ambiguous: 東京 is *Tōkyō* in Japanese and *Dōngjīng* in Chinese, and
+ * nothing in the characters says which. The rule is therefore to read it as Japanese only when that
+ * is both asked for and the only reading available — Chinese switched off by the user, or a
+ * platform with no pinyin lexicon (iOS). Otherwise the user's language choice wins, and a line with
+ * kana in it (unambiguously Japanese) is never affected because that is [LineScript.JAPANESE]
+ * already.
+ */
+internal fun romanizationScript(
+    line: String,
+    enabled: Set<RomanizationLanguage>,
+): LineScript {
+    val script = detectScript(line)
+    return if (script == LineScript.HAN &&
+        RomanizationLanguage.JAPANESE in enabled &&
+        (RomanizationLanguage.CHINESE !in enabled || !PlatformRomanizer.supportsChinese())
+    ) {
+        LineScript.JAPANESE
+    } else {
+        script
     }
 }

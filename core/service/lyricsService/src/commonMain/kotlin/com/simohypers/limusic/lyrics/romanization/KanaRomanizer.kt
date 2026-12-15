@@ -82,7 +82,9 @@ internal object KanaRomanizer {
                 // classic mistake — きって would come out "kitsute".
                 val nextRomaji = peekNext(kana, index + 1)
                 if (nextRomaji != null && nextRomaji.isNotEmpty() && nextRomaji[0] !in "aiueo") {
-                    builder.append(nextRomaji[0])
+                    // っち is "tcha", not "ccha": the Hepburn digraph starts with t in kana
+                    // spelling even though it is written ch in Latin letters.
+                    builder.append(if (nextRomaji.startsWith("ch")) 't' else nextRomaji[0])
                 }
                 index++
                 continue
@@ -92,6 +94,16 @@ internal object KanaRomanizer {
                 // Repeats the vowel already written. If nothing was written yet there is nothing to
                 // lengthen, and the mark is dropped rather than printed.
                 builder.lastOrNull()?.let { if (it in "aiueo") builder.append(it) }
+                index++
+                continue
+            }
+
+            if (char == 'ん') {
+                // ん is a whole mora but only one letter, so a following vowel or y would swallow
+                // it: しんや is "shin'ya", not "shinya" (which reads as しにゃ). Everywhere else
+                // it stays a plain n — ほんの is "honno".
+                val next = peekNext(kana, index + 1)
+                builder.append(if (next?.firstOrNull()?.let { it in "aiueoy" } == true) "n'" else "n")
                 index++
                 continue
             }

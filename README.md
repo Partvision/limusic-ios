@@ -45,7 +45,8 @@ Android app's, the Android-only layers were replaced with iOS equivalents.
 - **Your library**: likes, follows and saved playlists on your account; playlists, albums, artists
   and songs in the usual tabs; unsigned, everything stays on the phone
 - **Queue** with radio and autoplay, shuffle that sticks, repeat
-- **Synced lyrics** with the provider picker and timing nudge; word-by-word sources where available
+- **Synced lyrics** with the provider picker and timing nudge; word-by-word sources where available,
+  and romanization of twelve languages, Japanese included
 - **Three player styles** (Classic, Material 3 Expressive, Immersive) with animated covers
 - **Themes and colour**: cover-tinted colours, Catppuccin, AMOLED, Neon, custom accent, fonts,
   corner roundness, light and dark

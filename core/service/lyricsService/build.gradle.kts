@@ -18,9 +18,9 @@ kotlin {
         withHostTest {}
     }
 
-    // iOS targets. Japanese/Chinese romanization needs a real analyzer on Android; on iOS the
-    // expect/actual contract is "return null, leave the line alone" (see PlatformRomanizer), so
-    // the actuals are no-ops and no dictionary ships.
+    // iOS targets. Japanese readings come from the system lexicon through CFStringTokenizer (see
+    // PlatformRomanizer.ios.kt); Chinese is still "return null, leave the line alone". Neither
+    // needs a bundled dictionary.
     iosArm64()
     iosSimulatorArm64()
 

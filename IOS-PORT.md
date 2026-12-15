@@ -13,7 +13,7 @@ Ce dossier contient le code de [limusic-android](https://github.com/SimoHypers/l
 | Audit de l'architecture et des blocages | fait |
 | Cibles iOS sur `common`, `domain`, `ktorExt`, `lastfm`, `listenTogether`, `lyricsService`, `kotlinYtmusicScraper`, `autoEqService`, `discord` | fait |
 | Moteur Ktor Darwin + Brotli iOS | fait |
-| Romanisation ja/zh derrière des actuals no-op iOS | fait |
+| Romanisation : japonais par le lexique système (`CFStringTokenizer`), chinois non exposé par iOS | fait |
 | Solveur de signatures YouTube (QuickJS) compilé pour iOS | fait |
 | Gate CI `ios-foundation` (compilation klib Apple) | fait, vert |
 | Couche `core/data` KMP : Room, DataStore, fichiers, cookies, `AvPlayerMediaPlayer` | fait, compile |
@@ -286,6 +286,17 @@ Le workflow `native-tests` compile le même fichier C sur Ubuntu et vérifie les
 la rampe de lissage, sans runner macOS.
 
 Idée et base de code reprises du fork `extremofr4n/limusic-ios` (Francisco), même licence GPL-3.0.
+
+### Romanisation japonaise
+
+`CFStringTokenizer`, avec la locale `ja_JP` et l'attribut `LatinTranscription`, donne une lecture
+contextuelle des kanji (生 se lit *nama*, *sei* ou *u* selon le mot) : c'est exactement ce qu'une
+table ne sait pas faire, et le lexique est fourni par iOS, donc aucun dictionnaire à embarquer. Les
+kana non transcrits passent par le `KanaRomanizer` partagé. Une ligne uniquement en kanji est
+ambiguë (japonaise ou chinoise) : elle n'est lue comme japonaise que si le japonais est activé et que
+le chinois est désactivé ou indisponible sur la plateforme — iOS n'expose pas de lexique pinyin, donc
+le chinois y renvoie toujours `null`. La correction Hepburn de っち (*matcha*) et de ん devant voyelle
+ou y (*shin'ya*) est partagée avec Android.
 
 ### Phase 4 — Distribution
 - [ ] IPA non signé via CI → signature Sideloadly/AltStore (§5).

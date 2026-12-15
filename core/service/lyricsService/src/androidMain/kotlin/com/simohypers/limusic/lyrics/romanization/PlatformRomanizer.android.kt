@@ -17,6 +17,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  * [japanese] answers null, which the pipeline already treats as "show nothing extra".
  */
 internal actual object PlatformRomanizer {
+    /** pinyin4j ships in the APK, so Han text can be read as Chinese here. */
+    actual fun supportsChinese(): Boolean = true
+
     // Loading the ipadic dictionary costs real time and memory, so it happens once: on first use,
     // or right after a download installs the pack, which builds it off the UI thread — never at
     // startup, since most listeners never play a Japanese track. Only a SUCCESSFUL build is
