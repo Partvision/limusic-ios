@@ -269,6 +269,7 @@ internal class AvPlayerMediaPlayer(
         stopped = true
         pendingPositionMs = 0L
         resolveJob?.cancel()
+        IosEqualizer.detach(playerItem)
         playerItem = null
         detachItemObserver()
         player.replaceCurrentItemWithPlayerItem(null)
@@ -547,6 +548,16 @@ internal class AvPlayerMediaPlayer(
     override var albumTrackIds: Set<String> = emptySet()
     override var skipSilenceEnabled: Boolean = false
 
+    override fun setEqualizer(
+        bandsDb: List<Float>,
+        preampDb: Float,
+    ) {
+        IosEqualizer.settings(bandsDb, preampDb)
+        // The handler emits the stored curve at startup and on every change, including while a
+        // track plays: re-attaching is what makes the slider audible without a restart.
+        IosEqualizer.applyTo(playerItem)
+    }
+
     // ---------------------------------------------------------------- listeners
 
     override fun addListener(listener: MediaPlayerListener) {
@@ -559,6 +570,8 @@ internal class AvPlayerMediaPlayer(
 
     override fun release() {
         detachItemObserver()
+        IosEqualizer.detach(playerItem)
+        playerItem = null
         resolveJob?.cancel()
         preResolveJob?.cancel()
         watchdogJob?.cancel()
@@ -760,9 +773,11 @@ internal class AvPlayerMediaPlayer(
         detachItemObserver()
         val asset = AVURLAsset(uRL = nsUrl, options = null)
         val newItem = AVPlayerItem(asset = asset)
+        IosEqualizer.detach(playerItem)
         playerItem = newItem
         player.replaceCurrentItemWithPlayerItem(newItem)
         attachItemObserver(newItem)
+        IosEqualizer.applyTo(newItem)
         // A reload starts a fresh watch window: the stall report belongs to the item we just left.
         // recoveryAttempts is deliberately kept so a track that keeps dying still stops after 3 tries.
         stallReported = false

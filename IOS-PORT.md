@@ -30,6 +30,7 @@ Ce dossier contient le code de [limusic-android](https://github.com/SimoHypers/l
 | Deep links `limusic://` (`CFBundleURLTypes` + `onOpenURL`) | fait |
 | Pré-résolution des deux pistes suivantes | fait |
 | Téléchargements hors ligne : AAC dans `Documents/downloads`, lecture locale, réconciliation au lancement | fait, à valider sur l'iPhone |
+| Égaliseur dix bandes : DSP C portable, `MTAudioProcessingTap` par item, presets AutoEq communs | fait, à valider à l'oreille |
 | Fonctionnalités iOS restantes (PIP, Cast, widget, signature) | phases 3 et 4 |
 
 La machine de développement reste sous Linux, sans JDK ni Xcode : chaque étape est vérifiée par
@@ -247,7 +248,8 @@ C'est plus long qu'un MVP SwiftUI séparé, mais c'est la seule voie qui garde L
 - [x] Mise à jour : l'app compare sa version aux releases de ce dépôt, propose la nouvelle au
       lancement et ouvre la page GitHub de l'IPA (iOS ne peut pas installer un binaire elle-même).
       « Vérifier les mises à jour » et « Bandeau de mise à jour » sont de nouveau visibles sur iOS.
-- [ ] Crossfade/égaliseur (AVAudioEngine), PIP, Chromecast, QR caméra réels.
+- [x] Égaliseur dix bandes (`MTAudioProcessingTap`), voir ci-dessous.
+- [ ] Crossfade (AVAudioEngine), PIP, Chromecast, QR caméra réels.
 - [x] Critère de sortie : l'app se lance sur l'iPhone et lit un morceau.
 
 ### Phase 3 — Le reste
@@ -271,6 +273,18 @@ abandonnés sont supprimés et les lignes restées en « téléchargement » rep
 Limites de ce premier lot, écrites dans le README : téléchargement seulement quand l'app est au
 premier plan (pas de `URLSession` d'arrière-plan), pas de choix de dossier, pas de verrou Wi-Fi,
 pas de reprise d'un `.part` interrompu, et audio uniquement (une vidéo n'est pas téléchargée).
+
+L'égaliseur vit dans `iosApp/Limusic/Audio` : `LiEqualizerDSP.c` est le filtre (mêmes centres 31 Hz –
+16 kHz, Q = 1,41 et préampli que l'`AudioProcessor` Android, d'où les presets AutoEq partagés), et
+`LiAudioEqualizer.m` l'attache à chaque `AVPlayerItem` par un `MTAudioProcessingTap`. Le côté Kotlin
+(`IosEqualizer`) garde la courbe et la réapplique à chaque item que le lecteur crée — changement de
+piste, reprise après erreur — sinon un réglage ne s'entendrait qu'au redémarrage. Une courbe plate
+retire l'`AVAudioMix` au lieu de faire tourner un filtre neutre, et un tap qui ne reçoit pas de
+frames (certaines routes AirPlay, HLS) le signale puis laisse passer le son plutôt que de le couper.
+Le workflow `native-tests` compile le même fichier C sur Ubuntu et vérifie les bandes, le préampli et
+la rampe de lissage, sans runner macOS.
+
+Idée et base de code reprises du fork `extremofr4n/limusic-ios` (Francisco), même licence GPL-3.0.
 
 ### Phase 4 — Distribution
 - [ ] IPA non signé via CI → signature Sideloadly/AltStore (§5).

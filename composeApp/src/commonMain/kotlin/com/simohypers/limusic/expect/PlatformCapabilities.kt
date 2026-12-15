@@ -5,7 +5,8 @@ package com.simohypers.limusic.expect
  *
  * The port started from the Android app, where downloads have a Media3 cache and an ffmpeg build,
  * the equalizer is an `AudioProcessor`, crossfade is ExoPlayer, and storage statistics come from
- * `StorageStatsManager`. None of those exist on iOS yet; a switch that logs a warning or a button
+ * `StorageStatsManager`. iOS has since grown its own downloads, a tap-based equalizer and the
+ * matching settings; the rest is still Android-only. A switch that logs a warning or a button
  * that silently refuses is worse than no switch at all, so the UI asks these flags rather than
  * the platform name. Adding the feature later means flipping one flag.
  */

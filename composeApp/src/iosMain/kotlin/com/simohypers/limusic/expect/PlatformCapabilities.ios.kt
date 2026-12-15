@@ -1,13 +1,13 @@
 package com.simohypers.limusic.expect
 
 /**
- * iOS runs on a plain `AVPlayer`, which has no audio graph to hang an equalizer or loudness stage
- * on and no crossfade. Downloads are an app-level file download played back from disk; backups and
- * the storage breakdown still need an archive and per-app storage numbers.
+ * iOS runs on AVPlayer. The equalizer is a native ten-band DSP attached to each item through an
+ * `MTAudioProcessingTap`; downloads are app-level files played back from disk. Crossfade, volume
+ * levelling, storage numbers and the backup archive are still the Android-only parts.
  */
 actual object PlatformCapabilities {
     actual val downloads: Boolean = true
-    actual val equalizer: Boolean = false
+    actual val equalizer: Boolean = true
     actual val crossfade: Boolean = false
     actual val volumeNormalization: Boolean = false
     actual val storageStats: Boolean = false

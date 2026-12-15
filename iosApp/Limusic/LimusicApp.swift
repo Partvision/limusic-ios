@@ -20,7 +20,10 @@ struct LimusicApp: App {
 /// Hosts the shared Compose UI; `MainViewControllerKt` is the Kotlin file's generated class.
 struct ComposeRoot: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIViewController {
-        MainViewControllerKt.MainViewController()
+        // Must run before Kotlin builds the playback backend: the equalizer renderer is installed
+        // once, and every AVPlayerItem the player creates afterwards asks for its curve.
+        NativeAudioEffectsKt.installNativeEqualizer(renderer: NativeEqualizerHost.shared)
+        return MainViewControllerKt.MainViewController()
     }
 
     func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}

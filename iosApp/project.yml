@@ -31,6 +31,10 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_USER_SCRIPT_SANDBOXING: NO
+        # The equalizer's Objective-C leaf (MTAudioProcessingTap + the portable C DSP) is exposed to
+        # Swift through this header; the .c/.m files live under Limusic/Audio and are part of the
+        # target's sources.
+        SWIFT_OBJC_BRIDGING_HEADER: "$(SRCROOT)/Limusic/Audio/Audio-Bridging-Header.h"
         # One self-contained executable: Xcode 26 would otherwise split the app into
         # Limusic + Limusic.debug.dylib, which the sideloader then has to sign as well.
         ENABLE_DEBUG_DYLIB: NO

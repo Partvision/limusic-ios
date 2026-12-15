@@ -1207,8 +1207,9 @@ fun SettingScreen(
                             // Under Playback rather than Audio because that whole group sits inside an
                             // Android-only branch — "Open system equalizer" is an Android feature — and this
                             // one is on the platforms whose player has an audio graph: mpv's `af` chain on
-                            // Desktop, an AudioProcessor in the Media3 sink on Android, driven from the same
-                            // stored curve. AVPlayer has none, so iOS hides the curve entirely.
+                            // Desktop, an AudioProcessor in the Media3 sink on Android, an
+                            // MTAudioProcessingTap on each AVPlayer item on iOS, all driven from the same
+                            // stored curve.
                             AnimatedVisibility(
                                 visible =
                                     PlatformCapabilities.equalizer &&

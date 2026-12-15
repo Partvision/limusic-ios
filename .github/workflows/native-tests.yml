@@ -1,0 +1,38 @@
+name: Native DSP tests
+
+# The equalizer's DSP is portable C with no Apple framework in it: the Linux runner compiles the
+# exact file the app ships and checks the ten band centres, the preamp, the smoothing ramp and the
+# clipping rules. No macOS runner, no simulator, no signing.
+on:
+  push:
+    paths:
+      - "iosApp/Limusic/Audio/**"
+      - "scripts/tests/**"
+      - ".github/workflows/native-tests.yml"
+  pull_request:
+    paths:
+      - "iosApp/Limusic/Audio/**"
+      - "scripts/tests/**"
+      - ".github/workflows/native-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  equalizer-dsp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ten-band curve, preamp and smoothing
+        run: python3 scripts/tests/test_equalizer_dsp.py -v
+
+      - name: Sanitizer loop over extreme curves
+        run: |
+          cc -std=c11 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
+            -I iosApp/Limusic/Audio \
+            scripts/tests/equalizer_sanitizer.c iosApp/Limusic/Audio/LiEqualizerDSP.c \
+            -lm -o /tmp/eq-sanitizer
+          /tmp/eq-sanitizer

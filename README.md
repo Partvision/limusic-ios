@@ -50,6 +50,8 @@ Android app's, the Android-only layers were replaced with iOS equivalents.
 - **Themes and colour**: cover-tinted colours, Catppuccin, AMOLED, Neon, custom accent, fonts,
   corner roundness, light and dark
 - **Last.fm scrobbling** with live preview and title-cleaning rules
+- **Ten-band equalizer** with the stored AutoEq presets, preamp and a curve that follows the slider
+  while the track plays
 - **Playback speed**, sleep timer with fade-out, seek and volume from the system UI
 - **Offline downloads**: songs, albums, playlists and the liked-songs library saved as AAC files
   in the app's own folder and played from disk with no network
@@ -60,7 +62,7 @@ Android app's, the Android-only layers were replaced with iOS equivalents.
 | Area | What to expect on iOS |
 |---|---|
 | **Downloads** | Audio-only, in AAC inside the app's Documents folder (no folder picker). Downloads run while the app is open: iOS suspends them in the background, and an interrupted one starts over. The Wi-Fi-only switch is hidden |
-| **Equalizer, crossfade, loudness normalization** | Android does these inside ExoPlayer; AVPlayer has no audio graph to hook into, so the settings are hidden. Planned on top of `AVAudioEngine` |
+| **Crossfade, loudness normalization** | Android does these inside ExoPlayer; AVPlayer has no audio graph to hook into, so the settings are hidden. Planned on top of `AVAudioEngine`. The equalizer is implemented, on an `MTAudioProcessingTap` |
 | **Chromecast** | Not implemented. Apple's path is AirPlay, which is on the roadmap |
 | **QR scanning** (joining a Listen Together room) | The camera sheet says the scanner is not available; type the room code instead |
 | **Backup / restore, storage stats** | The archive and the storage numbers are Android file formats; the settings are hidden rather than writing a broken backup |
