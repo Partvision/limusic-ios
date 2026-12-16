@@ -86,6 +86,18 @@ internal object NowPlayingBridge {
     private var handler: MediaPlayerHandler? = null
 
     private var artworkUrl: String? = null
+    private var cover: platform.UIKit.UIImage? = null
+    var widget: WidgetSink? = null
+
+    suspend fun widgetAction(action: String) {
+        val h = handler ?: return
+        when (action) {
+            "toggle" -> if (h.controlState.value.isPlaying) h.onPlayerEvent(PlayerEvent.PlayPause) else playFromRemote()
+            "previous" -> if (h.controlState.value.isPreviousAvailable || h.getProgress() > 0) h.onPlayerEvent(PlayerEvent.Previous)
+            "next" -> if (h.controlState.value.isNextAvailable) h.onPlayerEvent(PlayerEvent.Next)
+        }
+        publish(h)
+    }
     private var artwork: MPMediaItemArtwork? = null
     private var resumeAfterInterruption = false
 
@@ -131,6 +143,7 @@ internal object NowPlayingBridge {
         val item = state.mediaItem
         val center = MPNowPlayingInfoCenter.defaultCenter()
         if (item.mediaId.isEmpty()) {
+            widget?.clear()
             center.nowPlayingInfo = null
             center.playbackState = MPNowPlayingPlaybackStatePaused
             return
@@ -172,6 +185,8 @@ internal object NowPlayingBridge {
         artwork?.let { info[MPMediaItemPropertyArtwork] = it }
 
         center.nowPlayingInfo = info
+        val upcoming = (1..3).mapNotNull { queue.getOrNull(queueIndex + it)?.title }.joinToString("\n")
+        widget?.update(title, artist.orEmpty(), playing, cover, upcoming)
         center.playbackState = if (playing) MPNowPlayingPlaybackStatePlaying else MPNowPlayingPlaybackStatePaused
         updateCommandAvailability(h)
     }
@@ -183,6 +198,7 @@ internal object NowPlayingBridge {
         val normalized = url?.takeIf { it.isNotBlank() }?.replaceFirst("http://", "https://")
         if (normalized == artworkUrl) return
         artworkUrl = normalized
+        cover = null
         artwork = null
         if (normalized == null) return
         scope.launch {
@@ -198,6 +214,7 @@ internal object NowPlayingBridge {
                 Logger.w(TAG, "artwork could not be decoded")
                 return@launch
             }
+            cover = image
             artwork = MPMediaItemArtwork(CGSizeMake(ARTWORK_POINTS, ARTWORK_POINTS)) { _ -> image }
             publish(h)
         }

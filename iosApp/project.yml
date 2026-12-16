@@ -17,12 +17,31 @@ settings:
     SWIFT_VERSION: "5.0"
     TARGETED_DEVICE_FAMILY: "1,2"
     IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+    LIMUSIC_GROUP: group.com.simohypers.limusic
+    CODE_SIGN_ENTITLEMENTS: Shared/Widget.entitlements
 targets:
+  LimusicWidget:
+    type: app-extension
+    platform: iOS
+    sources: [Widget, Shared]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.simohypers.limusic.widget
+        INFOPLIST_FILE: Widget/Info.plist
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) WIDGET_EXTENSION"
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
   Limusic:
     type: application
     platform: iOS
     sources:
       - path: Limusic
+      - path: Shared
+    dependencies:
+      - target: LimusicWidget
+        embed: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.simohypers.limusic

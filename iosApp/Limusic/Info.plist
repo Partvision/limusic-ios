@@ -4,6 +4,8 @@
 <dict>
     <key>CFBundleDevelopmentRegion</key>
     <string>fr</string>
+    <key>LimusicGroup</key>
+    <string>$(LIMUSIC_GROUP)</string>
     <key>CFBundleDisplayName</key>
     <string>Limusic</string>
     <key>CFBundleExecutable</key>

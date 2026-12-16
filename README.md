@@ -70,7 +70,8 @@ Android app's, the Android-only layers were replaced with iOS equivalents.
 | **Backup / restore, storage stats** | The archive and the storage numbers are Android file formats; the settings are hidden rather than writing a broken backup |
 | **Discord Rich Presence** | The OAuth redirect now returns to the app through its `limusic://` handler; the presence gateway itself is untested on iOS |
 | **Music videos, picture in picture** | Video renders in the player, but there is no PiP or background video yet |
-| **Widget, CarPlay, Siri shortcuts** | Not yet |
+| **[Now Playing widget](iosApp/WidgetTesting.md)** | Experimental. Requires shared App Group signing |
+| **CarPlay app, Siri shortcuts** | Not yet |
 | **In-app updates** | Impossible on iOS by design: a new build means a new IPA |
 
 The interface, the translations, the themes and the icons come from the Android app and are shared
@@ -148,7 +149,7 @@ still being solved; the app code is the same.
 - [ ] Equalizer, crossfade and loudness normalization through `AVAudioEngine`
 - [x] AirPlay, Bluetooth and speaker routing through Apple's route picker
 - [ ] Picture in picture and background video
-- [ ] Widget (WidgetKit), Siri/Shortcuts intents, CarPlay
+- [ ] Verify WidgetKit playback on device, add Siri/Shortcuts intents and CarPlay
 - [ ] Keychain for cookies and tokens, privacy manifest
 
 **Later**

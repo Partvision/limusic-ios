@@ -51,16 +51,21 @@ import platform.UIKit.UIViewController
  * synchronously (the normal log writer is asynchronous and loses its tail when the process dies).
  */
 fun MainViewController(): UIViewController {
-    if (!booted) {
-        booted = true
-        installCrashReporter(documentsSubdirectory("logs"))
-        bootFailure = startLimusic()
-    }
+    preparePlayback()
     val failure = bootFailure
     return if (failure == null) {
         ComposeUIViewController { BootContent() }
     } else {
         errorViewController(failure)
+    }
+}
+
+/** Widget audio intents can launch the process without creating a view controller. */
+fun preparePlayback() {
+    if (!booted) {
+        booted = true
+        installCrashReporter(documentsSubdirectory("logs"))
+        bootFailure = startLimusic()
     }
 }
 

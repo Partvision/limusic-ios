@@ -22,7 +22,7 @@ struct ComposeRoot: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIViewController {
         // Must run before Kotlin builds the playback backend: the equalizer renderer is installed
         // once, and every AVPlayerItem the player creates afterwards asks for its curve.
-        NativeAudioEffectsKt.installNativeEqualizer(renderer: NativeEqualizerHost.shared)
+        PlaybackHost.prepare()
         return MainViewControllerKt.MainViewController()
     }
 
